@@ -1,0 +1,69 @@
+import type { LucideIcon } from "lucide-react";
+
+import {
+  LayoutDashboard,
+  Users,
+  Shield,
+  UserRound,
+  GraduationCap,
+  BookOpen,
+} from "lucide-react";
+
+export type MenuItem = {
+  title: string;
+  href: string;
+  icon: LucideIcon;
+};
+
+export type MenuGroup = {
+  title: string;
+  items: MenuItem[];
+};
+
+export const adminMenus: MenuGroup[] = [
+  {
+    title: "工作台",
+    items: [
+      {
+        title: "首页",
+        href: "/admin",
+        icon: LayoutDashboard,
+      },
+    ],
+  },
+  {
+    title: "系统管理",
+    items: [
+      {
+        title: "用户管理",
+        href: "/admin/users",
+        icon: Users,
+      },
+      {
+        title: "角色管理",
+        href: "/admin/roles",
+        icon: Shield,
+      },
+    ],
+  },
+  {
+    title: "教学管理",
+    items: [
+      {
+        title: "客户管理",
+        href: "/admin/customers",
+        icon: UserRound,
+      },
+      {
+        title: "学员管理",
+        href: "/admin/students",
+        icon: GraduationCap,
+      },
+      {
+        title: "教师管理",
+        href: "/admin/teachers",
+        icon: BookOpen,
+      },
+    ],
+  },
+];
