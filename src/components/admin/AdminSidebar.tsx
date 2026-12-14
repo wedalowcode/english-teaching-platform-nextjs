@@ -46,7 +46,6 @@ export default function AdminSidebar() {
   const currentHref =
     pending && pending.from === pathname ? pending.href : activeHref;
 
-
   return (
     <Sidebar>
       <SidebarHeader>
@@ -71,6 +70,12 @@ export default function AdminSidebar() {
                     <SidebarMenuItem key={item.href}>
                       <SidebarMenuButton
                         isActive={item.href === currentHref}
+                        onClick={() => {
+                          setPending({
+                            href: item.href,
+                            from: pathname,
+                          });
+                        }}
                         render={<Link href={item.href} />}
                         className="data-active:bg-primary data-active:text-primary-foreground data-active:font-medium"
                       >
