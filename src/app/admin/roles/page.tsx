@@ -1,13 +1,37 @@
+import PageHeader from "@/components/common/PageHeader";
+import PageContainer from "@/components/common/PageContainer";
+
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+
 export default function RolesPage() {
   return (
-    <div>
-      <h1 className="text-2xl font-bold">
-        角色管理
-      </h1>
+    <PageContainer>
+      <PageHeader
+        title="角色管理"
+        description="管理系统角色和角色配置"
+      />
 
-      <p className="mt-2 text-sm text-muted-foreground">
-        这里将来管理系统角色。
-      </p>
-    </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>角色列表</CardTitle>
+
+          <CardDescription>
+            查看和管理系统中的角色。
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent>
+          <p className="text-sm text-muted-foreground">
+            角色数据将在后续教程中接入数据库。
+          </p>
+        </CardContent>
+      </Card>
+    </PageContainer>
   );
 }

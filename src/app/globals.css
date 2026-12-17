@@ -75,10 +75,13 @@
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
+  /* 鼠标悬停：浅灰色 */
+--sidebar-accent: oklch(0.92 0.04 260);          /* 选中/悬停的背景色，加深一点 */
+  --sidebar-accent-foreground: oklch(0.25 0.1 260); /* 选中的文字色 */
+
+  /* 当前选中：深黑色 */
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 }
