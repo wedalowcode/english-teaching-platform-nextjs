@@ -11,7 +11,15 @@ import {
 
 import { Button } from "@/components/ui/button";
 
-export default function CustomersPage() {
+import { prisma } from "@/lib/prisma";
+
+export default async function CustomersPage() {
+  const customers = await prisma.customer.findMany({
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+
   return (
     <PageContainer>
       <PageHeader
@@ -29,14 +37,61 @@ export default function CustomersPage() {
           <CardTitle>客户列表</CardTitle>
 
           <CardDescription>
-            查看和管理业务客户。
+            当前共有 {customers.length} 位客户。
           </CardDescription>
         </CardHeader>
 
         <CardContent>
-          <p className="text-sm text-muted-foreground">
-            客户数据将在后续教程中接入数据库。
-          </p>
+          {customers.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              暂无客户数据
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left">
+                    <th className="px-4 py-3 font-medium">客户 ID</th>
+                    <th className="px-4 py-3 font-medium">姓名</th>
+                    <th className="px-4 py-3 font-medium">手机号</th>
+                    <th className="px-4 py-3 font-medium">客户来源</th>
+                    <th className="px-4 py-3 font-medium">创建时间</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {customers.map((customer) => (
+                    <tr
+                      key={customer.id.toString()}
+                      className="border-b last:border-0"
+                    >
+                      <td className="px-4 py-3">
+                        {customer.id.toString()}
+                      </td>
+
+                      <td className="px-4 py-3">
+                        {customer.name}
+                      </td>
+
+                      <td className="px-4 py-3">
+                        {customer.phone}
+                      </td>
+
+                      <td className="px-4 py-3">
+                        {customer.source || "-"}
+                      </td>
+
+                      <td className="px-4 py-3">
+                        {customer.createdAt.toLocaleString("zh-CN", {
+                          timeZone: "Asia/Shanghai",
+                        })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </CardContent>
       </Card>
     </PageContainer>

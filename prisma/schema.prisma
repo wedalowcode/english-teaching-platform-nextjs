@@ -12,12 +12,45 @@ datasource db {
   provider = "postgresql"
 }
 
+// 客户模型
 model Customer {
-  id        BigInt   @id @default(autoincrement())
-  name      String   @db.VarChar(50)
-  phone     String   @db.VarChar(20)
-  source    String?  @db.VarChar(50)
+  // 客户编号
+  id BigInt @id @default(autoincrement())
+
+  // 客户姓名
+  name String @db.VarChar(50)
+
+  // 联系电话
+  phone String @db.VarChar(20)
+
+  // 客户来源
+  source String? @db.VarChar(50)
+
+  // 创建时间
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  // 一个客户可以拥有多条跟进记录
+  followUps CustomerFollowUp[]
+
   @@map("customers")
+}
+
+// 客户跟进记录模型
+model CustomerFollowUp {
+  // 跟进记录编号
+  id BigInt @id @default(autoincrement())
+
+  // 所属客户编号
+  customerId BigInt @map("customer_id")
+
+  // 跟进内容
+  content String @db.Text
+
+  // 创建时间
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // 关联客户
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@map("customer_follow_ups")
 }
