@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 
 import { prisma } from "@/lib/prisma";
-
+import { APIError } from "better-auth/api";
 const secret = process.env.BETTER_AUTH_SECRET;
 const baseURL = process.env.BETTER_AUTH_URL;
 
@@ -29,6 +29,8 @@ export const auth = betterAuth({
   // 开启邮箱和密码认证
   emailAndPassword: {
     enabled: true,
+    // 禁止用户自主注册
+    disableSignUp: true,
   },
 
   // 扩展用户模型
@@ -44,6 +46,34 @@ export const auth = betterAuth({
         required: false,
         defaultValue: "active",
         input: false,
+      },
+    },
+  },
+  databaseHooks: {
+    session: {
+      create: {
+        before: async (session) => {
+          // 查询当前用户状态
+          const user = await prisma.user.findUnique({
+            where: {
+              id: session.userId,
+            },
+            select: {
+              status: true,
+            },
+          });
+
+          // 用户不存在或者账号已禁用，都不允许创建 Session
+          if (user?.status !== "active") {
+            throw new APIError("FORBIDDEN", {
+              message: "账号已被禁用，无法登录",
+            });
+          }
+
+          return {
+            data: session,
+          };
+        },
       },
     },
   },

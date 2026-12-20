@@ -6,11 +6,19 @@ import {
 import AdminSidebar from "@/components/admin/AdminSidebar";
 import AdminHeader from "@/components/admin/AdminHeader";
 
-export default function AdminLayout({
+import { requireUser } from "@/lib/dal";
+
+// 后台布局需要先读取会话做登录校验，无法作为静态外壳提前返回
+export const instant = false;
+
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  // 要求用户必须登录
+  await requireUser();
+
   return (
     <SidebarProvider>
       <AdminSidebar />
