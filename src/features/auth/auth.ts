@@ -1,8 +1,10 @@
+import "server-only";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 
 import { prisma } from "@/lib/prisma";
 import { APIError } from "better-auth/api";
+import { userFieldsUpdateSchema } from "@/features/users/schema";
 const secret = process.env.BETTER_AUTH_SECRET;
 const baseURL = process.env.BETTER_AUTH_URL;
 
@@ -72,6 +74,26 @@ export const auth = betterAuth({
 
           return {
             data: session,
+          };
+        },
+      },
+    },
+    user: {
+      update: {
+        before: async (user) => {
+          const result = userFieldsUpdateSchema.safeParse({
+            name: user.name,
+            phone: user.phone,
+          });
+
+          if (!result.success) {
+            throw new APIError("BAD_REQUEST", {
+              message: result.error.issues[0]?.message ?? "用户信息不合法",
+            });
+          }
+
+          return {
+            data: user,
           };
         },
       },

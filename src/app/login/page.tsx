@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 
-import { getSession } from "@/lib/dal";
+import { getSession } from "@/features/auth/session";
 
-import LoginForm from "./LoginForm";
+import LoginForm from "@/features/auth/components/login-form";
 
 // 登录页需要读取会话后决定是否跳转，必须先完成数据访问再渲染
 export const instant = false;

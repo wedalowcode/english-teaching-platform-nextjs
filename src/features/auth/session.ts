@@ -1,8 +1,9 @@
+import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { auth } from "@/lib/auth";
+import { auth } from "@/features/auth/auth";
 
 // 获取当前登录会话
 export const getSession = cache(async () => {

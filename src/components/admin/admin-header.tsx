@@ -1,8 +1,16 @@
 "use client";
 
 import { SidebarTrigger } from "@/components/ui/sidebar";
-
-export default function AdminHeader() {
+import { UserMenu } from "@/features/profile/components/user-menu";
+type AdminHeaderProps = {
+  user: {
+    name: string;
+    email: string;
+    phone: string | null;
+  };
+};
+export default function AdminHeader({ user }: AdminHeaderProps) {
+  
   return (
     <header className="flex h-14 items-center gap-4 border-b px-6">
       <SidebarTrigger />
@@ -14,7 +22,7 @@ export default function AdminHeader() {
       </div>
 
       <div className="text-sm">
-        管理员
+        <UserMenu name={user.name} email={user.email} phone={user.phone} />
       </div>
     </header>
   );

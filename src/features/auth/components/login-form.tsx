@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 
-import { signIn } from "@/lib/auth-client";
+import { signIn } from "@/features/auth/auth-client";
 
 import { Button } from "@/components/ui/button";
 import {

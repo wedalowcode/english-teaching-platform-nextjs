@@ -1,40 +1,14 @@
-import { Button } from "@/components/ui/button";
+import { redirect } from "next/navigation";
 
-export default function Home() {
-  return (
-    <main className="min-h-screen bg-gray-50 p-8">
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-8 flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">
-              英语教学平台
-            </h1>
+import { requireUser } from "@/features/auth/session";
 
-            <p className="mt-2 text-sm text-gray-500">
-              欢迎使用英语教学管理系统
-            </p>
-          </div>
+// 根路径需要先校验登录状态，无法作为静态页面提前返回
+export const instant = false;
 
-          <Button>进入用户管理</Button>
-        </div>
+export default async function Home() {
+  // 未登录或账号被禁用，requireUser 会跳转到登录页
+  await requireUser();
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          <div className="rounded-xl border bg-white p-6 shadow-sm">
-            <p className="text-sm text-gray-500">学员总数</p>
-            <p className="mt-3 text-3xl font-bold">128</p>
-          </div>
-
-          <div className="rounded-xl border bg-white p-6 shadow-sm">
-            <p className="text-sm text-gray-500">教师总数</p>
-            <p className="mt-3 text-3xl font-bold">26</p>
-          </div>
-
-          <div className="rounded-xl border bg-white p-6 shadow-sm">
-            <p className="text-sm text-gray-500">今日课程</p>
-            <p className="mt-3 text-3xl font-bold">18</p>
-          </div>
-        </div>
-      </div>
-    </main>
-  );
+  // 已登录用户直接进入后台
+  redirect("/admin");
 }
