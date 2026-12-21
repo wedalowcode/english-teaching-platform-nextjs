@@ -17,7 +17,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-import type { UserListRow } from "../service";
+import { getUserStatusLabel } from "../constants";
+
+import type { UserListRow } from "../types";
 
 // 操作列用到的回调
 export type UserColumnActions = {
@@ -105,11 +107,6 @@ export function createUserColumns(
       cell: ({ row }) => {
         const status = row.original.status;
 
-        const label =
-          status === "active"
-            ? "正常"
-            : status || "未设置";
-
         return (
           <span
             className={
@@ -118,7 +115,7 @@ export function createUserColumns(
                 : "text-sm text-muted-foreground"
             }
           >
-            {label}
+            {getUserStatusLabel(status)}
           </span>
         );
       },

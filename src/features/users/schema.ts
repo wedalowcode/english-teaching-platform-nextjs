@@ -66,9 +66,10 @@ export const createUserSchema = z.object({
   phone: phoneSchema,
 
   email: z
-    .email("请输入正确的邮箱地址")
-    .trim()
-    .toLowerCase(),
+  .string()
+  .trim()
+  .pipe(z.email("请输入正确的邮箱地址"))
+  .transform((value) => value.toLowerCase()),
 
   password: z
     .string()
@@ -85,4 +86,67 @@ export const createUserSchema = z.object({
 // 推导表单类型
 export type CreateUserValues = z.infer<
   typeof createUserSchema
+>;
+
+// 修改用户资料：服务端只允许修改姓名、手机号和账号状态
+export const updateUserSchema = z.object({
+  name: nameSchema,
+  phone: phoneSchema,
+  status: z.enum(["active", "disabled"]),
+});
+
+export type UpdateUserValues = z.infer<
+  typeof updateUserSchema
+>;
+
+// 编辑表单 Schema
+// email 仅用于展示，不参与邮箱格式校验
+export const editUserFormSchema = updateUserSchema.extend({
+  email: z.string(),
+});
+
+export type EditUserFormValues = z.infer<
+  typeof editUserFormSchema
+>;
+
+// 用户详情展示
+export const viewUserSchema = z.object({
+  name: z.string(),
+  email: z.string(),
+  phone: z.string(),
+  status: z.string(),
+  createdAt: z.string(),
+});
+
+export type ViewUserValues = z.infer<
+  typeof viewUserSchema
+>;
+
+export const resetUserPasswordSchema = z
+  .object({
+    password: z
+      .string()
+      .min(
+        PASSWORD_MIN_LENGTH,
+        `密码至少需要${PASSWORD_MIN_LENGTH}位`
+      )
+      .max(
+        PASSWORD_MAX_LENGTH,
+        `密码不能超过${PASSWORD_MAX_LENGTH}位`
+      ),
+
+    confirmPassword: z
+      .string()
+      .min(1, "请确认新密码"),
+  })
+  .refine(
+    (data) => data.password === data.confirmPassword,
+    {
+      message: "两次输入的密码不一致",
+      path: ["confirmPassword"],
+    }
+  );
+
+export type ResetUserPasswordValues = z.infer<
+  typeof resetUserPasswordSchema
 >;

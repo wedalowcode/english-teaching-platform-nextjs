@@ -3,24 +3,19 @@ import "server-only";
 import { hashPassword } from "better-auth/crypto";
 
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/features/auth/session";
+import { requireAdmin ,isAdmin,} from "@/features/auth/session";
 
 import type { Prisma } from "@/generated/prisma/client";
+import { writeAuditLog } from "@/features/audit/service";
 
+import type { AuditActor } from "@/features/audit/types";
 import type {
   CreateUserValues,
   UserListParams,
+  UpdateUserValues,
 } from "./schema";
+import type { UserListRow } from "./types";
 
-// 用户列表单条数据
-export type UserListRow = {
-  id: string;
-  name: string;
-  email: string;
-  phone: string | null;
-  status: string | null;
-  createdAt: string;
-};
 
 // 排序字段映射
 function getOrderBy(
@@ -42,8 +37,8 @@ function getOrderBy(
 
 // 查询用户列表
 export async function listUsers(params: UserListParams) {
-  // 校验当前用户是否已经登录
-  await requireUser();
+  // 用户列表只允许管理员查询
+  await requireAdmin();
 
   const { page, pageSize, q, status, sort, order } = params;
 
@@ -114,7 +109,8 @@ export async function listUsers(params: UserListParams) {
   // 转换成客户端需要的数据结构
   const rows: UserListRow[] = users.map((user) => ({
     ...user,
-    createdAt: user.createdAt.toISOString(),
+    // 数据库中 status 允许为空，空值等效于不可登录，统一按禁用处理
+    status: user.status === "active" ? "active" : "disabled",
   }));
 
   return {
@@ -133,7 +129,13 @@ export class EmailAlreadyUsedError extends Error {
     this.name = "EmailAlreadyUsedError";
   }
 }
-
+// 目标账号属于管理员白名单，禁止删除
+export class ProtectedAdminError extends Error {
+  constructor() {
+    super("不能删除管理员账号");
+    this.name = "ProtectedAdminError";
+  }
+}
 // 判断是否是 Prisma 唯一约束冲突（P2002）
 function isUniqueConstraintError(error: unknown) {
   return (
@@ -143,7 +145,13 @@ function isUniqueConstraintError(error: unknown) {
     error.code === "P2002"
   );
 }
-
+// 用户没有 credential 账号，例如只通过第三方登录创建
+export class CredentialAccountNotFoundError extends Error {
+  constructor() {
+    super("该用户没有密码账号");
+    this.name = "CredentialAccountNotFoundError";
+  }
+}
 // 创建用户
 export async function createUser(values: CreateUserValues) {
   const { name, phone, email, password } = values;
@@ -199,4 +207,148 @@ export async function createUser(values: CreateUserValues) {
 
     throw error;
   }
+}
+
+// 修改用户资料
+export async function updateUser(
+  userId: string,
+  values: UpdateUserValues,
+  actor: AuditActor
+) {
+  await prisma.$transaction(async (tx) => {
+    // 先读取修改前的数据，用于比对真正变化的字段
+    const before = await tx.user.findUniqueOrThrow({
+      where: {
+        id: userId,
+      },
+      select: {
+        name: true,
+        phone: true,
+        status: true,
+        email: true,
+      },
+    });
+
+    const after = {
+      name: values.name,
+      phone: values.phone || null,
+      status: values.status,
+    };
+
+    // 只把真正变化的字段写进审计
+    const changed = (["name", "phone", "status"] as const).filter(
+      (key) => before[key] !== after[key],
+    );
+
+    // 没有任何变化时直接返回，既不写库也不写审计
+    if (changed.length === 0) {
+      return;
+    }
+
+    await tx.user.update({
+      where: {
+        id: userId,
+      },
+
+      data: after,
+    });
+
+    // 统一走审计服务，由它补齐操作人快照、IP 和 User-Agent
+    await writeAuditLog(tx, actor, {
+      action: "user.update",
+      targetType: "user",
+      targetId: userId,
+      targetLabel: `${after.name} (${before.email})`,
+      details: {
+        changed,
+      },
+    });
+  });
+}
+
+// 管理员重置用户密码
+export async function resetUserPassword(
+  userId: string,
+  password: string,
+  actor: AuditActor
+) {
+  // 明文只在内存里停留，落库前换成 Better Auth 的哈希
+  const hashedPassword = await hashPassword(password);
+
+  await prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: {
+        name: true,
+        email: true,
+      },
+    });
+
+    // updateMany 没匹配到记录时不会报错，必须自己检查影响行数
+    const account = await tx.account.updateMany({
+      where: {
+        userId,
+        providerId: "credential",
+      },
+      data: {
+        password: hashedPassword,
+      },
+    });
+
+    if (account.count === 0) {
+      throw new CredentialAccountNotFoundError();
+    }
+
+    // 密码已经变化，旧会话必须全部失效
+    await tx.session.deleteMany({
+      where: { userId },
+    });
+
+    await writeAuditLog(tx, actor, {
+      action: "user.reset_password",
+      targetType: "user",
+      targetId: userId,
+      targetLabel: `${user.name} (${user.email})`,
+      details: {
+        operation: "password_reset",
+        sessionsRevoked: true,
+      },
+    });
+  });
+}
+
+// 管理员删除用户
+export async function deleteUser(
+  userId: string,
+  actor: AuditActor
+) {
+  await prisma.$transaction(async (tx) => {
+    // 删除之后就查不到这条数据了，必须先取快照
+    const user = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: {
+        name: true,
+        email: true,
+      },
+    });
+
+    // 在事务内重新确认，避免读取后、删除前目标账号被改成管理员
+    if (isAdmin({ email: user.email })) {
+      throw new ProtectedAdminError();
+    }
+
+    await tx.user.delete({
+      where: { id: userId },
+    });
+
+    await writeAuditLog(tx, actor, {
+      action: "user.delete",
+      targetType: "user",
+      targetId: userId,
+      targetLabel: `${user.name} (${user.email})`,
+      details: {
+        operation: "physical_delete",
+      },
+    });
+  });
 }

@@ -16,7 +16,8 @@ import {
 import {
   listUsers,
 } from "@/features/users/service";
-
+import { requireAdmin } from "@/features/auth/session";
+import { redirect } from "next/navigation";
 type UsersPageProps = {
   searchParams: Promise<
     Record<string, string | string[] | undefined>
@@ -30,6 +31,8 @@ export const instant = false;
 export default async function UsersPage({
   searchParams,
 }: UsersPageProps) {
+  // 必须是管理员才能进入用户管理
+  await requireAdmin();
   // 读取 URL 参数
   const rawParams = await searchParams;
 
@@ -43,6 +46,29 @@ export default async function UsersPage({
 
   // 调用 Service 查询用户
   const { rows, total } = await listUsers(params);
+
+  // 删除最后一条记录后，URL 可能还停在一个已经不存在的页码
+  const totalPages = Math.max(
+    1,
+    Math.ceil(total / params.pageSize),
+  );
+
+  if (params.page > totalPages) {
+    const query = new URLSearchParams();
+
+    // 保留原有的搜索、筛选和排序参数，只修正页码
+    for (const [key, value] of Object.entries(rawParams)) {
+      if (Array.isArray(value)) {
+        value.forEach((item) => query.append(key, item));
+      } else if (value !== undefined) {
+        query.set(key, value);
+      }
+    }
+
+    query.set("page", String(totalPages));
+
+    redirect(`/admin/users?${query.toString()}`);
+  }
 
   return (
     <PageContainer>

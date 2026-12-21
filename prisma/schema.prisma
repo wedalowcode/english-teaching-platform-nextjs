@@ -119,3 +119,33 @@ model Verification {
   @@index([identifier])
   @@map("verification")
 }
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+
+  // 操作人快照，不建立 User 外键
+  actorId     String
+  actorName   String
+  actorEmail  String
+
+  // 操作类型和结果
+  action      String
+  outcome     String   @default("success")
+
+  // 操作对象快照，不建立 User 外键
+  targetType  String
+  targetId    String
+  targetLabel String?
+
+  // 操作详情
+  details     Json?
+
+  // 请求上下文
+  ip          String?
+  userAgent   String?
+
+  @@index([targetType, targetId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+}

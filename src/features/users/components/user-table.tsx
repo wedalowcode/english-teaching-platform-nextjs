@@ -24,9 +24,13 @@ import { useTableUrlState } from "@/components/data-table/use-table-url-state";
 
 import { createUserColumns } from "./user-columns";
 
-import type { UserListParams } from "../schema";
-import type { UserListRow } from "../service";
+import { USER_STATUS_LABELS } from "../constants";
 
+import type { UserListParams } from "../schema";
+import type { UserListRow } from "../types";
+import { UserViewDrawer } from "./user-view-drawer";
+import { ResetPasswordDialog } from "./reset-password-dialog";
+import { DeleteUserDialog } from "./delete-user-dialog";
 type UserTableProps = {
   rows: UserListRow[];
   total: number;
@@ -43,12 +47,18 @@ const features = tableFeatures({
 export function UserTable({ rows, total, params }: UserTableProps) {
   const updateUrl = useTableUrlState();
   const [createOpen, setCreateOpen] = useState(false);
+  // 当前正在查看的用户
+  const [selectedUser, setSelectedUser] = useState<UserListRow | null>(null);
+
+  const [viewOpen, setViewOpen] = useState(false);
   // 搜索框状态
   const [search, setSearch] = useState(params.q);
 
   // 账号状态筛选
   const [status, setStatus] = useState<UserListParams["status"]>(params.status);
-
+  const [editOpen, setEditOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   // URL 参数变化（浏览器前进后退）时，同步筛选条件
   // 用上一次的参数做比较，在渲染阶段直接修正状态，避免在 effect 里 setState
   const [lastParams, setLastParams] = useState({
@@ -107,20 +117,24 @@ export function UserTable({ rows, total, params }: UserTableProps) {
   const columns = useMemo(
     () =>
       createUserColumns({
-        onView: () => {
-          toast.info("查看功能将在后续教程实现");
+        onView: (user) => {
+          setSelectedUser(user);
+          setViewOpen(true);
         },
 
-        onEdit: () => {
-          toast.info("修改功能将在后续教程实现");
+        onEdit: (user) => {
+          setSelectedUser(user);
+          setEditOpen(true);
         },
 
-        onDelete: () => {
-          toast.info("删除功能将在后续教程实现");
+        onDelete: (user) => {
+          setSelectedUser(user);
+          setDeleteOpen(true);
         },
 
-        onResetPassword: () => {
-          toast.info("重置密码功能将在后续教程实现");
+        onResetPassword: (user) => {
+          setSelectedUser(user);
+          setResetOpen(true);
         },
       }),
     [],
@@ -201,8 +215,12 @@ export function UserTable({ rows, total, params }: UserTableProps) {
           }
         >
           <option value="">全部状态</option>
-          <option value="active">正常</option>
-          <option value="disabled">禁用</option>
+
+          {Object.entries(USER_STATUS_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
         </select>
 
         <div className="flex items-center gap-2">
@@ -227,8 +245,32 @@ export function UserTable({ rows, total, params }: UserTableProps) {
         }
       />
 
-      <UserFormDialog open={createOpen} onOpenChange={setCreateOpen} />
-
+      <UserFormDialog
+        mode="create"
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+      />
+      <UserViewDrawer
+        user={selectedUser}
+        open={viewOpen}
+        onOpenChange={setViewOpen}
+      />
+      <UserFormDialog
+        mode="edit"
+        user={selectedUser}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+      />
+      <ResetPasswordDialog
+        userId={selectedUser?.id ?? null}
+        open={resetOpen}
+        onOpenChange={setResetOpen}
+      />
+      <DeleteUserDialog
+        user={selectedUser}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+      />
       {/* 分页 */}
       <DataTablePagination table={table} totalRecords={total} />
     </div>

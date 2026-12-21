@@ -30,3 +30,24 @@ export async function requireUser() {
 
   return session.user;
 }
+
+// 判断用户是否是管理员
+export function isAdmin(user: { email: string }) {
+  const admins = (process.env.ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+
+  return admins.includes(user.email.toLowerCase());
+}
+
+// 要求当前用户必须是管理员
+export async function requireAdmin() {
+  const user = await requireUser();
+
+  if (!isAdmin(user)) {
+    redirect("/admin");
+  }
+
+  return user;
+}
