@@ -1,0 +1,78 @@
+"use client";
+
+import {
+  flexRender,
+  type RowData,
+  type Table as TanStackTable,
+} from "@tanstack/react-table";
+
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+type DataTableProps<TData extends RowData> = {
+  // TanStack Table v9 的第一个泛型参数是 features，
+  // 通用表格组件无法预知调用方启用了哪些 features，因此这里放宽为 any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  table: TanStackTable<any, TData>;
+};
+
+export function DataTable<TData extends RowData>({
+  table,
+}: DataTableProps<TData>) {
+  return (
+    <div className="overflow-hidden rounded-md border">
+      <Table>
+        <TableHeader>
+          {table.getHeaderGroups().map((headerGroup) => (
+            <TableRow key={headerGroup.id}>
+              {headerGroup.headers.map((header) => (
+                <TableHead key={header.id}>
+                  {header.isPlaceholder
+                    ? null
+                    : flexRender(
+                        header.column.columnDef.header,
+                        header.getContext()
+                      )}
+                </TableHead>
+              ))}
+            </TableRow>
+          ))}
+        </TableHeader>
+
+        <TableBody>
+          {table.getRowModel().rows.length > 0 ? (
+            table.getRowModel().rows.map((row) => (
+              <TableRow key={row.id}>
+                {/* v9 中 getVisibleCells / getIsSelected 属于可选特性 API，
+                    这里只用核心的 getAllCells，保证任何特性组合都能正常渲染 */}
+                {row.getAllCells().map((cell) => (
+                  <TableCell key={cell.id}>
+                    {flexRender(
+                      cell.column.columnDef.cell,
+                      cell.getContext()
+                    )}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))
+          ) : (
+            <TableRow>
+              <TableCell
+                colSpan={table.getAllLeafColumns().length}
+                className="h-24 text-center text-muted-foreground"
+              >
+                没有找到符合条件的用户
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}

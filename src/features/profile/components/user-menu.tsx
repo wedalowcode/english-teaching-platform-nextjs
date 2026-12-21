@@ -45,6 +45,11 @@ export function UserMenu({
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
+  // 展示用名称和头像文字（取首字，没有头像图片时使用）
+  const displayName = name || email;
+  const avatarText =
+    displayName.trim().charAt(0).toUpperCase() || "?";
+
   async function handleLogout() {
     if (loggingOut) return;
 
@@ -75,10 +80,19 @@ export function UserMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={<Button variant="ghost" className="gap-2" />}
+          render={
+            <Button
+              variant="ghost"
+              className="h-9 gap-2 px-2"
+            />
+          }
         >
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">
+            {avatarText}
+          </span>
+
           <span className="max-w-32 truncate">
-            {name || email}
+            {displayName}
           </span>
         </DropdownMenuTrigger>
 

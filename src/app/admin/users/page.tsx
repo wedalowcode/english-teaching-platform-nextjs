@@ -1,42 +1,62 @@
-import PageHeader from "@/components/common/PageHeader";
 import PageContainer from "@/components/common/PageContainer";
 
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 
-import { Button } from "@/components/ui/button";
+import { UserTable } from "@/features/users/components/user-table";
 
-export default function UsersPage() {
+import {
+  userListParamsSchema,
+} from "@/features/users/schema";
+
+import {
+  listUsers,
+} from "@/features/users/service";
+
+type UsersPageProps = {
+  searchParams: Promise<
+    Record<string, string | string[] | undefined>
+  >;
+};
+
+// 列表需要读取 URL 参数并实时查询数据库，无法提供静态外壳，
+// 因此允许这条路由阻塞渲染（布局上的 instant 不会覆盖子路由）
+export const instant = false;
+
+export default async function UsersPage({
+  searchParams,
+}: UsersPageProps) {
+  // 读取 URL 参数
+  const rawParams = await searchParams;
+
+  // 校验查询参数
+  const parsed = userListParamsSchema.safeParse(rawParams);
+
+  // 参数不合法时，使用默认查询条件
+  const params = parsed.success
+    ? parsed.data
+    : userListParamsSchema.parse({});
+
+  // 调用 Service 查询用户
+  const { rows, total } = await listUsers(params);
+
   return (
     <PageContainer>
-      <PageHeader
-        title="用户管理"
-        description="管理系统中的用户信息"
-        action={
-          <Button>
-            新增用户
-          </Button>
-        }
-      />
-
       <Card>
         <CardHeader>
           <CardTitle>用户列表</CardTitle>
-
-          <CardDescription>
-            查看和管理系统中的所有用户。
-          </CardDescription>
         </CardHeader>
 
         <CardContent>
-          <p className="text-sm text-muted-foreground">
-            用户数据将在后续教程中接入数据库。
-          </p>
+          <UserTable
+            rows={rows}
+            total={total}
+            params={params}
+          />
         </CardContent>
       </Card>
     </PageContainer>

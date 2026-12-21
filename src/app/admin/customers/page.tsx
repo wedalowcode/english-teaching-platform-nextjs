@@ -13,6 +13,10 @@ import { Button } from "@/components/ui/button";
 
 import { prisma } from "@/lib/prisma";
 
+// 页面需要实时查询数据库，无法提供静态外壳，
+// 因此允许这条路由阻塞渲染（布局上的 instant 不会覆盖子路由）
+export const instant = false;
+
 export default async function CustomersPage() {
   const customers = await prisma.customer.findMany({
     orderBy: {

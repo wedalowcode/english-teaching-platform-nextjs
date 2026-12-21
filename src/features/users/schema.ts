@@ -22,3 +22,36 @@ export const userFieldsUpdateSchema = z.object({
   name: nameSchema.optional(),
   phone: phoneSchema.optional(),
 });
+
+// 用户列表查询参数
+export const userListParamsSchema = z.object({
+  // 当前页码
+  page: z.coerce.number().int().min(1).default(1),
+
+  // 每页数量，只允许 10、20、50
+  pageSize: z.coerce
+    .number()
+    .pipe(z.union([z.literal(10), z.literal(20), z.literal(50)]))
+    .default(10),
+
+  // 搜索关键词
+  q: z.string().trim().max(100).default(""),
+
+  // 账号状态筛选，空字符串表示全部
+  status: z
+    .enum(["", "active", "disabled"])
+    .default(""),
+
+  // 排序字段
+  sort: z
+    .enum(["createdAt", "name", "email"])
+    .default("createdAt"),
+
+  // 排序方向
+  order: z.enum(["asc", "desc"]).default("desc"),
+});
+
+// 根据 schema 推导 TypeScript 类型
+export type UserListParams = z.infer<
+  typeof userListParamsSchema
+>;
