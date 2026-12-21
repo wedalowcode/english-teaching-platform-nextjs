@@ -1,11 +1,16 @@
 import "server-only";
 
+import { hashPassword } from "better-auth/crypto";
+
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/features/auth/session";
 
 import type { Prisma } from "@/generated/prisma/client";
 
-import type { UserListParams } from "./schema";
+import type {
+  CreateUserValues,
+  UserListParams,
+} from "./schema";
 
 // 用户列表单条数据
 export type UserListRow = {
@@ -119,4 +124,79 @@ export async function listUsers(params: UserListParams) {
     pageSize,
     pageCount: Math.ceil(total / pageSize),
   };
+}
+
+// 邮箱已被占用
+export class EmailAlreadyUsedError extends Error {
+  constructor() {
+    super("邮箱已经被使用");
+    this.name = "EmailAlreadyUsedError";
+  }
+}
+
+// 判断是否是 Prisma 唯一约束冲突（P2002）
+function isUniqueConstraintError(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P2002"
+  );
+}
+
+// 创建用户
+export async function createUser(values: CreateUserValues) {
+  const { name, phone, email, password } = values;
+
+  // 检查邮箱是否已经存在
+  const existingUser = await prisma.user.findUnique({
+    where: {
+      email,
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  if (existingUser) {
+    throw new EmailAlreadyUsedError();
+  }
+
+  // 使用 Better Auth 的密码哈希方法
+  const hashedPassword = await hashPassword(password);
+
+  try {
+    // 用户和 credential account 必须同时创建成功
+    await prisma.$transaction(async (tx) => {
+      const userId = crypto.randomUUID();
+
+      await tx.user.create({
+        data: {
+          id: userId,
+          name,
+          email,
+          phone: phone || null,
+          status: "active",
+        },
+      });
+
+      await tx.account.create({
+        data: {
+          id: crypto.randomUUID(),
+          accountId: userId,
+          providerId: "credential",
+          userId,
+          password: hashedPassword,
+        },
+      });
+    });
+  } catch (error) {
+    // 并发情况下，前面的查重可能通过，
+    // 但写入时仍会触发数据库唯一约束
+    if (isUniqueConstraintError(error)) {
+      throw new EmailAlreadyUsedError();
+    }
+
+    throw error;
+  }
 }

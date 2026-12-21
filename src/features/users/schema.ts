@@ -1,5 +1,8 @@
 import { z } from "zod";
-
+import {
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MAX_LENGTH,
+} from "@/features/auth/constants";
 // 姓名校验
 export const nameSchema = z
   .string()
@@ -54,4 +57,32 @@ export const userListParamsSchema = z.object({
 // 根据 schema 推导 TypeScript 类型
 export type UserListParams = z.infer<
   typeof userListParamsSchema
+>;
+
+// 用户新增规则
+export const createUserSchema = z.object({
+  name: nameSchema,
+
+  phone: phoneSchema,
+
+  email: z
+    .email("请输入正确的邮箱地址")
+    .trim()
+    .toLowerCase(),
+
+  password: z
+    .string()
+    .min(
+      PASSWORD_MIN_LENGTH,
+      `密码至少需要${PASSWORD_MIN_LENGTH}位`
+    )
+    .max(
+      PASSWORD_MAX_LENGTH,
+      `密码不能超过${PASSWORD_MAX_LENGTH}位`
+    ),
+});
+
+// 推导表单类型
+export type CreateUserValues = z.infer<
+  typeof createUserSchema
 >;

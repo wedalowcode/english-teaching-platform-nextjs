@@ -1,10 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
+import { Plus } from "lucide-react";
+import { toast } from "sonner";
+
+import { UserFormDialog } from "./user-form-dialog";
 import {
   rowPaginationFeature,
   rowSortingFeature,
+  tableFeatures,
   useTable,
   type PaginationState,
   type SortingState,
@@ -17,7 +22,7 @@ import { DataTable } from "@/components/data-table/data-table";
 import { DataTablePagination } from "@/components/data-table/data-table-pagination";
 import { useTableUrlState } from "@/components/data-table/use-table-url-state";
 
-import { userColumns } from "./user-columns";
+import { createUserColumns } from "./user-columns";
 
 import type { UserListParams } from "../schema";
 import type { UserListRow } from "../service";
@@ -29,26 +34,20 @@ type UserTableProps = {
 };
 
 // TanStack Table v9 需要显式声明启用的特性
-// 这里只用到分页和排序
-const features = {
+// 用 tableFeatures() 构造，官方推荐写法，便于类型推导和校验
+const features = tableFeatures({
   rowPaginationFeature,
   rowSortingFeature,
-};
+});
 
-export function UserTable({
-  rows,
-  total,
-  params,
-}: UserTableProps) {
+export function UserTable({ rows, total, params }: UserTableProps) {
   const updateUrl = useTableUrlState();
-
+  const [createOpen, setCreateOpen] = useState(false);
   // 搜索框状态
   const [search, setSearch] = useState(params.q);
 
   // 账号状态筛选
-  const [status, setStatus] = useState<UserListParams["status"]>(
-    params.status
-  );
+  const [status, setStatus] = useState<UserListParams["status"]>(params.status);
 
   // URL 参数变化（浏览器前进后退）时，同步筛选条件
   // 用上一次的参数做比较，在渲染阶段直接修正状态，避免在 effect 里 setState
@@ -57,10 +56,7 @@ export function UserTable({
     status: params.status,
   });
 
-  if (
-    lastParams.q !== params.q ||
-    lastParams.status !== params.status
-  ) {
+  if (lastParams.q !== params.q || lastParams.status !== params.status) {
     setLastParams({
       q: params.q,
       status: params.status,
@@ -76,7 +72,7 @@ export function UserTable({
         q: search.trim() || null,
         status: status || null,
       },
-      true
+      true,
     );
   }
 
@@ -90,7 +86,7 @@ export function UserTable({
         q: null,
         status: null,
       },
-      true
+      true,
     );
   }
 
@@ -108,11 +104,33 @@ export function UserTable({
     },
   ];
 
+  const columns = useMemo(
+    () =>
+      createUserColumns({
+        onView: () => {
+          toast.info("查看功能将在后续教程实现");
+        },
+
+        onEdit: () => {
+          toast.info("修改功能将在后续教程实现");
+        },
+
+        onDelete: () => {
+          toast.info("删除功能将在后续教程实现");
+        },
+
+        onResetPassword: () => {
+          toast.info("重置密码功能将在后续教程实现");
+        },
+      }),
+    [],
+  );
+
   const table = useTable({
     features,
 
     data: rows,
-    columns: userColumns,
+    columns,
 
     // 服务端分页
     manualPagination: true,
@@ -134,9 +152,7 @@ export function UserTable({
     // 分页变化时更新 URL
     onPaginationChange: (updater) => {
       const next =
-        typeof updater === "function"
-          ? updater(pagination)
-          : updater;
+        typeof updater === "function" ? updater(pagination) : updater;
 
       updateUrl({
         page: next.pageIndex + 1,
@@ -146,10 +162,7 @@ export function UserTable({
 
     // 排序变化时更新 URL
     onSortingChange: (updater) => {
-      const next =
-        typeof updater === "function"
-          ? updater(sorting)
-          : updater;
+      const next = typeof updater === "function" ? updater(sorting) : updater;
 
       const first = next[0];
 
@@ -158,7 +171,7 @@ export function UserTable({
           sort: first?.id ?? "createdAt",
           order: first?.desc ? "desc" : "asc",
         },
-        true
+        true,
       );
     },
   });
@@ -184,9 +197,7 @@ export function UserTable({
           className="h-9 rounded-md border bg-background px-2 text-sm"
           value={status}
           onChange={(event) =>
-            setStatus(
-              event.target.value as UserListParams["status"]
-            )
+            setStatus(event.target.value as UserListParams["status"])
           }
         >
           <option value="">全部状态</option>
@@ -195,27 +206,31 @@ export function UserTable({
         </select>
 
         <div className="flex items-center gap-2">
-          <Button onClick={handleSearch}>
-            查询
-          </Button>
+          <Button onClick={handleSearch}>查询</Button>
 
-          <Button
-            variant="outline"
-            onClick={handleReset}
-          >
+          <Button variant="outline" onClick={handleReset}>
             重置
           </Button>
         </div>
       </div>
 
       {/* 表格 */}
-      <DataTable table={table} />
+      <DataTable
+        table={table}
+        toolbar={
+          <div className="flex justify-end">
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus />
+              新增用户
+            </Button>
+          </div>
+        }
+      />
+
+      <UserFormDialog open={createOpen} onOpenChange={setCreateOpen} />
 
       {/* 分页 */}
-      <DataTablePagination
-        table={table}
-        totalRecords={total}
-      />
+      <DataTablePagination table={table} totalRecords={total} />
     </div>
   );
 }
