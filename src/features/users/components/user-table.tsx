@@ -263,6 +263,7 @@ export function UserTable({ rows, total, params }: UserTableProps) {
       {/* 表格 */}
       <DataTable
         table={table}
+        emptyMessage="暂无符合条件的用户"
         toolbar={
           <div className="flex justify-end">
             <Button onClick={() => setCreateOpen(true)}>

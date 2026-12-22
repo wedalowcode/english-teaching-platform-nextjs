@@ -25,11 +25,15 @@ type DataTableProps<TData extends RowData> = {
 
   // 表格上方的工具栏（搜索、筛选、新增按钮等）
   toolbar?: ReactNode;
+
+  // 没有数据时显示的提示
+  emptyMessage?: string;
 };
 
 export function DataTable<TData extends RowData>({
   table,
   toolbar,
+  emptyMessage = "暂无数据",
 }: DataTableProps<TData>) {
   return (
     <div className="space-y-3">
@@ -46,7 +50,7 @@ export function DataTable<TData extends RowData>({
                       ? null
                       : flexRender(
                           header.column.columnDef.header,
-                          header.getContext()
+                          header.getContext(),
                         )}
                   </TableHead>
                 ))}
@@ -64,7 +68,7 @@ export function DataTable<TData extends RowData>({
                     <TableCell key={cell.id}>
                       {flexRender(
                         cell.column.columnDef.cell,
-                        cell.getContext()
+                        cell.getContext(),
                       )}
                     </TableCell>
                   ))}
@@ -76,7 +80,7 @@ export function DataTable<TData extends RowData>({
                   colSpan={table.getAllLeafColumns().length}
                   className="h-24 text-center text-muted-foreground"
                 >
-                  没有找到符合条件的用户
+                  {emptyMessage}
                 </TableCell>
               </TableRow>
             )}

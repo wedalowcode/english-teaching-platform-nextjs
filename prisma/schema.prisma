@@ -149,3 +149,29 @@ model AuditLog {
   @@index([actorId, createdAt])
   @@index([createdAt])
 }
+
+// 角色模型
+model Role {
+  // 角色 ID
+  id String @id @default(uuid())
+
+  // 角色名称
+  name String @db.VarChar(50)
+
+  // 角色编码
+  code String @unique @db.VarChar(50)
+
+  // 角色描述
+  description String? @db.VarChar(200)
+
+  // 是否系统角色
+  isSystem Boolean @default(false)
+
+  // 创建时间
+  createdAt DateTime @default(now())
+
+  // 更新时间
+  updatedAt DateTime @updatedAt
+
+  @@map("roles")
+}
