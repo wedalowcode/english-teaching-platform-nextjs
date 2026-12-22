@@ -47,7 +47,8 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
   // 当前正在查看的角色
   const [selectedRole, setSelectedRole] = useState<RoleListRow | null>(null);
   const [viewOpen, setViewOpen] = useState(false);
-  
+  // 编辑角色弹窗状态
+  const [editOpen, setEditOpen] = useState(false);
   // URL 参数变化时同步搜索框
   const [lastQuery, setLastQuery] = useState(params.q);
 
@@ -108,7 +109,8 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
 
         // 其余操作暂时提示，后续教程逐个实现
         onEdit: (role) => {
-          toast.info(`修改角色：${role.name}，后续实现`);
+          setSelectedRole(role);
+          setEditOpen(true);
         },
 
         onDelete: (role) => {
@@ -221,10 +223,19 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
       />
 
       <RoleFormDialog
+        mode="create"
         open={createOpen}
         onOpenChange={setCreateOpen}
       />
-
+      {selectedRole && (
+        <RoleFormDialog
+          key={selectedRole.id}
+          mode="edit"
+          role={selectedRole}
+          open={editOpen}
+          onOpenChange={setEditOpen}
+        />
+      )}
       <RoleViewDrawer
         role={selectedRole}
         open={viewOpen}

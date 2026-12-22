@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { getUserStatusLabel } from "../constants";
+import { formatDateTime } from "@/lib/format-date";
 
 import type { UserListRow } from "../types";
 
@@ -111,15 +112,11 @@ export function createUserColumns(
       header: ({ column }) => (
         <SortableHeader column={column} title="创建时间" />
       ),
-      cell: ({ row }) => {
-        const date = new Date(row.original.createdAt);
-
-        return (
-          <span className="text-sm text-muted-foreground">
-            {date.toLocaleString("zh-CN")}
-          </span>
-        );
-      },
+      cell: ({ row }) => (
+        <span className="text-sm text-muted-foreground">
+          {formatDateTime(row.original.createdAt)}
+        </span>
+      ),
     },
 
     // 操作列

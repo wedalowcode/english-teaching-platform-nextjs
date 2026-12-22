@@ -21,6 +21,7 @@ import {
 
 import type { RoleListRow } from "../types";
 import { getRoleTypeLabel } from "../constants";
+import { formatDateTime } from "@/lib/format-date";
 
 // 操作列用到的回调
 export type RoleColumnActions = {
@@ -102,7 +103,7 @@ export function createRoleColumns(
 
       cell: ({ row }) => (
         <span className="text-sm text-muted-foreground">
-          {row.original.description || "-"}
+          {row.original.description || "未设置"}
         </span>
       ),
     },
@@ -120,17 +121,11 @@ export function createRoleColumns(
         <SortableHeader column={column} title="创建时间" />
       ),
 
-      cell: ({ row }) => {
-        const date = new Date(row.original.createdAt);
-
-        return (
-          <span className="text-sm text-muted-foreground">
-            {date.toLocaleString("zh-CN", {
-              timeZone: "Asia/Shanghai",
-            })}
-          </span>
-        );
-      },
+      cell: ({ row }) => (
+        <span className="text-sm text-muted-foreground">
+          {formatDateTime(row.original.createdAt)}
+        </span>
+      ),
     },
 
     // 操作列

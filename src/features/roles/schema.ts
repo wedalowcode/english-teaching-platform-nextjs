@@ -35,15 +35,29 @@ export type RoleListParams = z.infer<
   typeof roleListParamsSchema
 >;
 
-// 新增角色表单校验
-export const createRoleSchema = z.object({
+// 编辑角色表单校验
+export const updateRoleSchema = z.object({
   // 角色名称
   name: z
     .string()
     .trim()
-    .min(1, "请输入角色名称")
+    .min(2, "角色名称至少需要2个字符")
     .max(50, "角色名称不能超过50个字符"),
 
+  // 角色描述
+  description: z
+    .string()
+    .trim()
+    .max(200, "角色描述不能超过200个字符"),
+});
+
+// 根据 Schema 推导编辑角色的数据类型
+export type UpdateRoleValues = z.infer<
+  typeof updateRoleSchema
+>;
+
+// 新增角色表单校验
+export const createRoleSchema = updateRoleSchema.extend({
   // 角色编码
   code: z
     .string()
@@ -54,17 +68,9 @@ export const createRoleSchema = z.object({
       /^[a-z][a-z0-9_]*$/,
       "角色编码必须以小写字母开头，只能包含小写字母、数字和下划线"
     ),
-
-  // 角色描述
-  // 不设 default：表单始终会提交该字段，加了 default 会让输入类型变成可选，
-  // 与 z.infer 推导出的输出类型不一致，无法直接传给 AppForm
-  description: z
-    .string()
-    .trim()
-    .max(200, "角色描述不能超过200个字符"),
 });
 
-// 根据 Schema 推导表单数据类型
+// 根据 Schema 推导新增角色的数据类型
 export type CreateRoleValues = z.infer<
   typeof createRoleSchema
 >;

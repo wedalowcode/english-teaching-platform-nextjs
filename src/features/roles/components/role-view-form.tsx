@@ -2,6 +2,7 @@
 
 import { AppForm } from "@/components/form/app-form";
 import { TextField } from "@/components/form/fields/text-field";
+import { formatDateTime } from "@/lib/format-date";
 import { getRoleTypeLabel } from "../constants";
 import { viewRoleSchema, type ViewRoleValues } from "../schema";
 import type { RoleListRow } from "../types";
@@ -16,9 +17,7 @@ export function RoleViewForm({ role }: RoleViewFormProps) {
     code: role.code,
     description: role.description || "未设置",
     roleType: getRoleTypeLabel(role.isSystem),
-    createdAt: new Date(role.createdAt).toLocaleString("zh-CN", {
-      timeZone: "Asia/Shanghai",
-    }),
+    createdAt: formatDateTime(role.createdAt),
   };
 
   return (

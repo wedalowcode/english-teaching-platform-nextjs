@@ -12,20 +12,37 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-
+import type { RoleListRow } from "../types";
 type RoleFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-};
+} & (
+  | {
+      mode: "create";
+      role?: never;
+    }
+  | {
+      mode: "edit";
+      role: RoleListRow;
+    }
+);
 
-export function RoleFormDialog({
-  open,
-  onOpenChange,
-}: RoleFormDialogProps) {
+export function RoleFormDialog(
+  props: RoleFormDialogProps
+) {
+  const {
+    open,
+    onOpenChange,
+  } = props;
+
   const router = useRouter();
 
   function handleSuccess() {
-    toast.success("角色创建成功");
+    toast.success(
+      props.mode === "create"
+        ? "角色创建成功"
+        : "角色更新成功"
+    );
 
     // 关闭弹窗
     onOpenChange(false);
@@ -42,18 +59,34 @@ export function RoleFormDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            新增角色
+            {props.mode === "create"
+              ? "新增角色"
+              : "编辑角色"}
           </DialogTitle>
 
           <DialogDescription>
-            填写角色名称、编码和描述信息。
+            {props.mode === "create"
+              ? "填写角色名称、编码和描述信息。"
+              : "修改角色名称和描述信息。"}
           </DialogDescription>
         </DialogHeader>
 
-        <RoleForm
-          onSuccess={handleSuccess}
-          onCancel={() => onOpenChange(false)}
-        />
+        {props.mode === "create" ? (
+          <RoleForm
+            key="create"
+            mode="create"
+            onSuccess={handleSuccess}
+            onCancel={() => onOpenChange(false)}
+          />
+        ) : (
+          <RoleForm
+            key={props.role.id}
+            mode="edit"
+            role={props.role}
+            onSuccess={handleSuccess}
+            onCancel={() => onOpenChange(false)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
