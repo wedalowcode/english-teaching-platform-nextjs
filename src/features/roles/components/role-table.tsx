@@ -22,7 +22,9 @@ import { createRoleColumns } from "./role-columns";
 
 import type { RoleListParams } from "../schema";
 import type { RoleListRow } from "../types";
+import { Plus } from "lucide-react";
 
+import { RoleFormDialog } from "./role-form-dialog";
 // TanStack Table v9 显式启用分页和排序特性
 const features = tableFeatures({
   rowPaginationFeature,
@@ -35,14 +37,10 @@ type RoleTableProps = {
   params: RoleListParams;
 };
 
-export function RoleTable({
-  rows,
-  total,
-  params,
-}: RoleTableProps) {
+export function RoleTable({ rows, total, params }: RoleTableProps) {
   // 搜索框状态
   const [search, setSearch] = useState(params.q);
-
+  const [createOpen, setCreateOpen] = useState(false);
   // URL 参数变化时同步搜索框
   const [lastQuery, setLastQuery] = useState(params.q);
 
@@ -90,10 +88,7 @@ export function RoleTable({
   ];
 
   // 创建列定义
-  const columns = useMemo(
-    () => createRoleColumns(),
-    [],
-  );
+  const columns = useMemo(() => createRoleColumns(), []);
 
   // 创建表格实例
   const table = useTable({
@@ -125,9 +120,7 @@ export function RoleTable({
     // 分页变化时更新 URL
     onPaginationChange: (updater) => {
       const next =
-        typeof updater === "function"
-          ? updater(pagination)
-          : updater;
+        typeof updater === "function" ? updater(pagination) : updater;
 
       updateUrl({
         page: next.pageIndex + 1,
@@ -137,10 +130,7 @@ export function RoleTable({
 
     // 排序变化时更新 URL
     onSortingChange: (updater) => {
-      const next =
-        typeof updater === "function"
-          ? updater(sorting)
-          : updater;
+      const next = typeof updater === "function" ? updater(sorting) : updater;
 
       const first = next[0];
 
@@ -172,14 +162,9 @@ export function RoleTable({
         />
 
         <div className="flex items-center gap-2">
-          <Button onClick={handleSearch}>
-            查询
-          </Button>
+          <Button onClick={handleSearch}>查询</Button>
 
-          <Button
-            variant="outline"
-            onClick={handleReset}
-          >
+          <Button variant="outline" onClick={handleReset}>
             重置
           </Button>
         </div>
@@ -189,13 +174,23 @@ export function RoleTable({
       <DataTable
         table={table}
         emptyMessage="没有找到符合条件的角色"
+        toolbar={
+          <div className="flex justify-end">
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus />
+              新增角色
+            </Button>
+          </div>
+        }
+      />
+
+      <RoleFormDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
       />
 
       {/* 分页 */}
-      <DataTablePagination
-        table={table}
-        totalRecords={total}
-      />
+      <DataTablePagination table={table} totalRecords={total} />
     </div>
   );
 }

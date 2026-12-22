@@ -4,7 +4,8 @@ export type AuditAction =
   | "user.reset_password"
   | "user.delete"
   | "user.enable"
-  | "user.disable";
+  | "user.disable"
+  | "role.create";
 
 export type AuditOutcome =
   | "success"

@@ -7,6 +7,11 @@ import { requireAdmin } from "@/features/auth/session";
 
 import type { RoleListParams } from "./schema";
 import type { RoleListRow } from "./types";
+import type { AuditActor } from "@/features/audit/types";
+import { writeAuditLog } from "@/features/audit/service";
+import { prismaCode } from "@/lib/prisma-error";
+
+import type { CreateRoleValues } from "./schema";
 
 // 排序字段映射
 function getOrderBy(
@@ -31,7 +36,13 @@ function getOrderBy(
       };
   }
 }
-
+// 角色编码已经存在
+export class RoleCodeAlreadyExistsError extends Error {
+  constructor() {
+    super("角色编码已经存在");
+    this.name = "RoleCodeAlreadyExistsError";
+  }
+}
 // 查询角色列表
 export async function listRoles(
   params: RoleListParams
@@ -106,4 +117,50 @@ export async function listRoles(
     pageSize,
     pageCount: Math.ceil(total / pageSize),
   };
+}
+
+// 创建角色
+export async function createRole(
+  values: CreateRoleValues,
+  actor: AuditActor
+) {
+  const {
+    name,
+    code,
+    description,
+  } = values;
+
+  // 角色数据和审计日志必须同时成功
+  return prisma.$transaction(async (tx) => {
+    // 只捕获角色创建操作的唯一约束冲突
+    const role = await tx.role
+      .create({
+        data: {
+          name,
+          code,
+          description: description || null,
+          isSystem: false,
+        },
+      })
+      .catch((error: unknown) => {
+        if (prismaCode(error) === "P2002") {
+          throw new RoleCodeAlreadyExistsError();
+        }
+
+        throw error;
+      });
+
+    // 写入角色创建审计日志
+    await writeAuditLog(tx, actor, {
+      action: "role.create",
+      targetType: "role",
+      targetId: role.id,
+      targetLabel: `${role.name} (${role.code})`,
+      details: {
+        operation: "create_role",
+      },
+    });
+
+    return role;
+  });
 }
