@@ -11,13 +11,26 @@ import {
   createRole,
   updateRole,
   deleteRole,
+  addRoleMembers,
+  removeRoleMember,
+  listSelectableUsers,
   RoleCodeAlreadyExistsError,
   ProtectedSystemRoleError,
   ProtectedSystemRoleDeleteError,
   RoleHasMembersError,
+  ProtectedSuperAdminMembersError,
+  LastSuperAdminMemberError,
+  DisabledUserCannotBeMemberError,
 } from "./service";
 
-import { createRoleSchema, updateRoleSchema } from "./schema";
+import {
+  addRoleMembersSchema,
+  createRoleSchema,
+  roleMemberListParamsSchema,
+  updateRoleSchema,
+} from "./schema";
+
+import type { RoleSelectableUsersResult } from "./types";
 
 import type { ActionResult } from "@/components/form/types";
 
@@ -219,4 +232,186 @@ export async function deleteRoleAction(roleId: string): Promise<ActionResult> {
       message: "删除角色失败，请稍后重试",
     };
   }
+}
+
+// 管理员批量添加角色成员
+export async function addRoleMembersAction(
+  roleId: string,
+  input: unknown,
+): Promise<ActionResult<number>> {
+  // 验证当前用户是否登录
+  const currentUser = await requireUser();
+
+  // 只有管理员可以维护角色成员
+  if (!isAdmin(currentUser)) {
+    return {
+      success: false,
+      message: "无权执行此操作",
+    };
+  }
+
+  // 服务端再次校验客户端提交的数据
+  const parsed = addRoleMembersSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: "提交的数据不正确",
+      fieldErrors: getFieldErrors(parsed.error),
+    };
+  }
+
+  try {
+    // 获取审计操作人信息
+    const actor = await getAuditActor(currentUser);
+
+    // 调用 Service 添加成员
+    const added = await addRoleMembers(roleId, parsed.data.userIds, actor);
+
+    return {
+      success: true,
+      data: added,
+      message: `已添加 ${added} 名成员`,
+    };
+  } catch (error) {
+    // 超管角色只能由超管管理员维护
+    if (error instanceof ProtectedSuperAdminMembersError) {
+      return {
+        success: false,
+        message: "只有超管管理员可以维护超管角色成员",
+      };
+    }
+
+    // 提交的用户中存在禁用账号
+    if (error instanceof DisabledUserCannotBeMemberError) {
+      return {
+        success: false,
+        message: "已禁用的用户不能加入角色",
+      };
+    }
+
+    const code = prismaCode(error);
+
+    console.error("addRoleMembersAction failed", {
+      roleId,
+      code,
+    });
+
+    // 角色不存在
+    if (code === "P2025") {
+      return {
+        success: false,
+        message: "角色不存在或已被删除，请刷新页面",
+      };
+    }
+
+    return {
+      success: false,
+      message: "添加成员失败，请稍后重试",
+    };
+  }
+}
+
+// 管理员移除角色成员
+export async function removeRoleMemberAction(
+  roleId: string,
+  userId: string,
+): Promise<ActionResult<boolean>> {
+  // 验证当前用户是否登录
+  const currentUser = await requireUser();
+
+  // 只有管理员可以维护角色成员
+  if (!isAdmin(currentUser)) {
+    return {
+      success: false,
+      message: "无权执行此操作",
+    };
+  }
+
+  try {
+    // 获取审计操作人信息
+    const actor = await getAuditActor(currentUser);
+
+    // 调用 Service 移除成员
+    const removed = await removeRoleMember(roleId, userId, actor);
+
+    return {
+      success: true,
+      data: removed,
+      message: removed ? "成员已移除" : "该用户已不在当前角色中",
+    };
+  } catch (error) {
+    // 超管角色只能由超管管理员维护
+    if (error instanceof ProtectedSuperAdminMembersError) {
+      return {
+        success: false,
+        message: "只有超管管理员可以维护超管角色成员",
+      };
+    }
+
+    // 超管角色至少保留一名启用成员
+    if (error instanceof LastSuperAdminMemberError) {
+      return {
+        success: false,
+        message: "超管角色至少需要保留一名启用状态的成员",
+      };
+    }
+
+    const code = prismaCode(error);
+
+    console.error("removeRoleMemberAction failed", {
+      roleId,
+      userId,
+      code,
+    });
+
+    // 角色不存在
+    if (code === "P2025") {
+      return {
+        success: false,
+        message: "角色不存在或已被删除，请刷新页面",
+      };
+    }
+
+    return {
+      success: false,
+      message: "移除成员失败，请稍后重试",
+    };
+  }
+}
+
+
+// 查询可添加的候选用户
+export async function listSelectableUsersAction(
+  roleId: string,
+  input: unknown,
+): Promise<ActionResult<RoleSelectableUsersResult>> {
+  // 验证当前用户是否登录
+  const currentUser = await requireUser();
+
+  // 只有管理员可以查询候选用户
+  if (!isAdmin(currentUser)) {
+    return {
+      success: false,
+      message: "无权执行此操作",
+    };
+  }
+
+  // 复用成员列表的分页参数 Schema
+  const parsed = roleMemberListParamsSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: "查询参数不正确",
+      fieldErrors: getFieldErrors(parsed.error),
+    };
+  }
+
+  const result = await listSelectableUsers(roleId, parsed.data);
+
+  return {
+    success: true,
+    data: result,
+  };
 }

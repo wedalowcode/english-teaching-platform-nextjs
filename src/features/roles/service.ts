@@ -11,11 +11,11 @@ import type {
   RoleMemberListParams,
   UpdateRoleValues,
 } from "./schema";
-import type { RoleListRow, RoleMemberListRow } from "./types";
+import type { RoleListRow, RoleMemberListRow, RoleSelectableUserRow } from "./types";
 import type { AuditActor } from "@/features/audit/types";
 import { writeAuditLog } from "@/features/audit/service";
 import { prismaCode } from "@/lib/prisma-error";
-
+import { isAdmin } from "@/features/auth/session";
 // 排序字段映射
 function getOrderBy(
   sort: RoleListParams["sort"],
@@ -37,6 +37,16 @@ function getOrderBy(
       return {
         createdAt: order,
       };
+  }
+}
+
+// 判断当前操作人是否有权维护超管角色成员
+function assertCanManageSuperAdminMembers(
+  roleCode: string,
+  actor: AuditActor,
+) {
+  if (roleCode === "super_admin" && !isAdmin(actor)) {
+    throw new ProtectedSuperAdminMembersError();
   }
 }
 // 角色编码已经存在
@@ -70,7 +80,29 @@ export class RoleHasMembersError extends Error {
     this.name = "RoleHasMembersError";
   }
 }
+// 非超管管理员不能维护超管角色成员
+export class ProtectedSuperAdminMembersError extends Error {
+  constructor() {
+    super("只有超管管理员可以维护超管角色成员");
+    this.name = "ProtectedSuperAdminMembersError";
+  }
+}
 
+// 超管角色至少保留一名启用状态的成员
+export class LastSuperAdminMemberError extends Error {
+  constructor() {
+    super("超管角色至少需要保留一名启用状态的成员");
+    this.name = "LastSuperAdminMemberError";
+  }
+}
+
+// 只能添加启用状态的用户
+export class DisabledUserCannotBeMemberError extends Error {
+  constructor() {
+    super("已禁用的用户不能加入角色");
+    this.name = "DisabledUserCannotBeMemberError";
+  }
+}
 // 查询角色列表
 export async function listRoles(params: RoleListParams) {
   // 只有管理员可以查询角色列表
@@ -420,4 +452,250 @@ export async function listRoleMembers(
     pageSize,
     pageCount: Math.ceil(total / pageSize),
   };
+}
+
+// 查询可添加到当前角色的用户
+export async function listSelectableUsers(
+  roleId: string,
+  params: RoleMemberListParams,
+) {
+  // 只有管理员可以查询候选用户
+  await requireAdmin();
+
+  const { page, pageSize, q } = params;
+
+  // 候选用户必须同时满足：账号启用、尚未加入当前角色
+  const where: Prisma.UserWhereInput = {
+    status: "active",
+    roles: {
+      none: {
+        roleId,
+      },
+    },
+  };
+
+  // 按用户姓名、邮箱或手机号搜索
+  if (q) {
+    where.OR = [
+      {
+        name: {
+          contains: q,
+          mode: "insensitive",
+        },
+      },
+      {
+        email: {
+          contains: q,
+          mode: "insensitive",
+        },
+      },
+      {
+        phone: {
+          contains: q,
+        },
+      },
+    ];
+  }
+
+  // 查询当前页候选用户和总记录数
+  const [rows, total] = await prisma.$transaction([
+    prisma.user.findMany({
+      where,
+
+      orderBy: [
+        {
+          createdAt: "desc",
+        },
+        {
+          id: "asc",
+        },
+      ],
+
+      skip: (page - 1) * pageSize,
+
+      take: pageSize,
+
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        status: true,
+        createdAt: true,
+      },
+    }),
+
+    prisma.user.count({
+      where,
+    }),
+  ]);
+
+  return {
+    rows: rows.map((user) => ({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      // 数据库中 status 允许为空，空值等效于不可登录，统一按禁用处理
+      status: user.status === "active" ? "active" : "disabled",
+      createdAt: user.createdAt,
+    })) satisfies RoleSelectableUserRow[],
+    total,
+    page,
+    pageSize,
+    pageCount: Math.ceil(total / pageSize),
+  };
+}
+
+// 批量添加角色成员
+export async function addRoleMembers(
+  roleId: string,
+  userIds: string[],
+  actor: AuditActor,
+) {
+  return prisma.$transaction(async (tx) => {
+    // 读取角色，确认存在并拿到角色编码
+    const role = await tx.role.findUniqueOrThrow({
+      where: {
+        id: roleId,
+      },
+      select: {
+        id: true,
+        code: true,
+      },
+    });
+
+    // 超管角色只能由超管管理员维护成员
+    assertCanManageSuperAdminMembers(role.code, actor);
+
+    // 去重，避免同一个用户被重复提交
+    const uniqueUserIds = [...new Set(userIds)];
+
+    if (uniqueUserIds.length === 0) {
+      return 0;
+    }
+
+    // 重新确认本次提交的用户全部处于启用状态
+    const activeUserCount = await tx.user.count({
+      where: {
+        id: {
+          in: uniqueUserIds,
+        },
+        status: "active",
+      },
+    });
+
+    if (activeUserCount !== uniqueUserIds.length) {
+      throw new DisabledUserCannotBeMemberError();
+    }
+
+    // 过滤已经是成员的用户，避免重复写入关联
+    const existing = await tx.userRole.findMany({
+      where: {
+        roleId,
+        userId: {
+          in: uniqueUserIds,
+        },
+      },
+      select: {
+        userId: true,
+      },
+    });
+
+    const existingIds = new Set(existing.map((item) => item.userId));
+
+    const data = uniqueUserIds
+      .filter((userId) => !existingIds.has(userId))
+      .map((userId) => ({
+        roleId,
+        userId,
+      }));
+
+    if (data.length === 0) {
+      return 0;
+    }
+
+    // 批量写入关联记录
+    const result = await tx.userRole.createMany({
+      data,
+      skipDuplicates: true,
+    });
+
+    return result.count;
+  });
+}
+
+// 移除单个角色成员
+export async function removeRoleMember(
+  roleId: string,
+  userId: string,
+  actor: AuditActor,
+) {
+  return prisma.$transaction(async (tx) => {
+    // 读取角色，确认存在并拿到角色编码
+    const role = await tx.role.findUniqueOrThrow({
+      where: {
+        id: roleId,
+      },
+      select: {
+        id: true,
+        code: true,
+      },
+    });
+
+    // 超管角色只能由超管管理员维护成员
+    assertCanManageSuperAdminMembers(role.code, actor);
+
+    // 超管角色必须至少保留一名启用状态的成员
+    if (role.code === "super_admin") {
+      const member = await tx.userRole.findUnique({
+        where: {
+          userId_roleId: {
+            userId,
+            roleId,
+          },
+        },
+        select: {
+          user: {
+            select: {
+              status: true,
+            },
+          },
+        },
+      });
+
+      // 关联不存在，按未移除处理
+      if (!member) {
+        return false;
+      }
+
+      // 只有移除启用状态的成员，才会减少启用成员数量
+      if (member.user.status === "active") {
+        const activeMemberCount = await tx.userRole.count({
+          where: {
+            roleId,
+            user: {
+              is: {
+                status: "active",
+              },
+            },
+          },
+        });
+
+        if (activeMemberCount <= 1) {
+          throw new LastSuperAdminMemberError();
+        }
+      }
+    }
+
+    // 删除关联记录，返回是否真的删除了数据
+    const result = await tx.userRole.deleteMany({
+      where: {
+        userId,
+        roleId,
+      },
+    });
+
+    return result.count > 0;
+  });
 }

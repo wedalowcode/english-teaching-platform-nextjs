@@ -3,24 +3,15 @@ import { notFound, redirect } from "next/navigation";
 
 import PageContainer from "@/components/common/PageContainer";
 
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { Button } from "@/components/ui/button";
 
 import { RoleUsersTable } from "@/features/roles/components/role-users-table";
 
-import {
-  roleMemberListParamsSchema,
-} from "@/features/roles/schema";
+import { roleMemberListParamsSchema } from "@/features/roles/schema";
 
-import {
-  listRoleMembers,
-} from "@/features/roles/service";
+import { listRoleMembers } from "@/features/roles/service";
 
 import { requireAdmin } from "@/features/auth/session";
 
@@ -30,9 +21,7 @@ type RoleUsersPageProps = {
     roleId: string;
   }>;
 
-  searchParams: Promise<
-    Record<string, string | string[] | undefined>
-  >;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 // 页面依赖请求时数据，允许导航时阻塞
@@ -67,10 +56,7 @@ export default async function RoleUsersPage({
   const { role, rows, total } = result;
 
   // 计算总页数
-  const totalPages = Math.max(
-    1,
-    Math.ceil(total / queryParams.pageSize),
-  );
+  const totalPages = Math.max(1, Math.ceil(total / queryParams.pageSize));
 
   // 当前页超过总页数时修正 URL
   if (queryParams.page > totalPages) {
@@ -89,9 +75,7 @@ export default async function RoleUsersPage({
 
     query.set("page", String(totalPages));
 
-    redirect(
-      `/admin/roles/${roleId}/users?${query.toString()}`
-    );
+    redirect(`/admin/roles/${roleId}/users?${query.toString()}`);
   }
 
   return (
@@ -100,15 +84,17 @@ export default async function RoleUsersPage({
         <CardHeader>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <CardTitle>
-                {role.name} - 成员管理
-              </CardTitle>
+              <CardTitle>{role.name} - 成员管理</CardTitle>
               <p className="mt-2 text-sm text-muted-foreground">
                 查看当前角色已经分配的用户
               </p>
             </div>
 
-            <Button variant="outline" render={<Link href="/admin/roles" />}>
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href="/admin/roles" />}
+            >
               返回角色列表
             </Button>
           </div>
@@ -116,6 +102,8 @@ export default async function RoleUsersPage({
 
         <CardContent>
           <RoleUsersTable
+            roleId={role.id}
+            roleName={role.name}
             rows={rows}
             total={total}
             params={queryParams}

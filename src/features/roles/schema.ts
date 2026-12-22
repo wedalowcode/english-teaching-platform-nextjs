@@ -124,3 +124,17 @@ export const roleMemberListParamsSchema = z.object({
 export type RoleMemberListParams = z.infer<
   typeof roleMemberListParamsSchema
 >;
+
+// 批量添加角色成员参数
+export const addRoleMembersSchema = z.object({
+  // 本次要添加的用户 ID，一次最多 200 个
+  userIds: z
+    .array(z.string().min(1))
+    .min(1, "请至少选择一名用户")
+    .max(200, "一次最多选择200名用户"),
+});
+
+// 根据 Schema 推导参数类型
+export type AddRoleMembersValues = z.infer<
+  typeof addRoleMembersSchema
+>;

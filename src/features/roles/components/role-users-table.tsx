@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+
+import { Plus } from "lucide-react";
 
 import {
   rowPaginationFeature,
@@ -16,7 +18,9 @@ import { DataTable } from "@/components/data-table/data-table";
 import { DataTablePagination } from "@/components/data-table/data-table-pagination";
 import { useTableUrlState } from "@/components/data-table/use-table-url-state";
 
-import { roleMemberColumns } from "./role-member-columns";
+import { createRoleMemberColumns } from "./role-member-columns";
+import { AddRoleMembersDialog } from "./add-role-members-dialog";
+import { RemoveRoleMemberDialog } from "./remove-role-member-dialog";
 
 import type { RoleMemberListParams } from "../schema";
 import type { RoleMemberListRow } from "../types";
@@ -27,18 +31,30 @@ const features = tableFeatures({
 });
 
 type RoleUsersTableProps = {
+  roleId: string;
+  roleName: string;
   rows: RoleMemberListRow[];
   total: number;
   params: RoleMemberListParams;
 };
 
 export function RoleUsersTable({
+  roleId,
+  roleName,
   rows,
   total,
   params,
 }: RoleUsersTableProps) {
   // 搜索框状态
   const [search, setSearch] = useState(params.q);
+
+  // 添加成员弹窗
+  const [addOpen, setAddOpen] = useState(false);
+
+  // 待移除的成员
+  const [selectedMember, setSelectedMember] =
+    useState<RoleMemberListRow | null>(null);
+  const [removeOpen, setRemoveOpen] = useState(false);
 
   // URL 参数变化时同步搜索框
   const [lastQuery, setLastQuery] = useState(params.q);
@@ -78,12 +94,24 @@ export function RoleUsersTable({
     pageSize: params.pageSize,
   };
 
+  // 创建列定义
+  const columns = useMemo(
+    () =>
+      createRoleMemberColumns({
+        onRemove: (member) => {
+          setSelectedMember(member);
+          setRemoveOpen(true);
+        },
+      }),
+    [],
+  );
+
   // 创建表格实例
   const table = useTable({
     features,
 
     data: rows,
-    columns: roleMemberColumns,
+    columns,
 
     // 服务端分页
     manualPagination: true,
@@ -101,9 +129,7 @@ export function RoleUsersTable({
     // 分页变化时更新 URL
     onPaginationChange: (updater) => {
       const next =
-        typeof updater === "function"
-          ? updater(pagination)
-          : updater;
+        typeof updater === "function" ? updater(pagination) : updater;
 
       updateUrl({
         page: next.pageIndex + 1,
@@ -130,9 +156,7 @@ export function RoleUsersTable({
         />
 
         <div className="flex items-center gap-2">
-          <Button onClick={handleSearch}>
-            查询
-          </Button>
+          <Button onClick={handleSearch}>查询</Button>
 
           <Button variant="outline" onClick={handleReset}>
             重置
@@ -144,16 +168,35 @@ export function RoleUsersTable({
       <DataTable
         table={table}
         emptyMessage={
-          params.q
-            ? "没有找到匹配的成员"
-            : "该角色暂未分配用户"
+          params.q ? "没有找到匹配的成员" : "该角色暂未分配用户"
+        }
+        toolbar={
+          <div className="flex justify-end">
+            <Button onClick={() => setAddOpen(true)}>
+              <Plus />
+              添加成员
+            </Button>
+          </div>
         }
       />
 
       {/* 分页 */}
-      <DataTablePagination
-        table={table}
-        totalRecords={total}
+      <DataTablePagination table={table} totalRecords={total} />
+
+      {/* 添加成员 */}
+      <AddRoleMembersDialog
+        roleId={roleId}
+        roleName={roleName}
+        open={addOpen}
+        onOpenChange={setAddOpen}
+      />
+
+      {/* 移除成员 */}
+      <RemoveRoleMemberDialog
+        roleId={roleId}
+        member={selectedMember}
+        open={removeOpen}
+        onOpenChange={setRemoveOpen}
       />
     </div>
   );

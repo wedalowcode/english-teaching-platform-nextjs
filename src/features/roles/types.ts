@@ -19,3 +19,22 @@ export type RoleMemberListRow = {
   status: UserStatus;
   assignedAt: Date;
 };
+
+// 可添加成员的用户列表数据类型
+export type RoleSelectableUserRow = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  status: UserStatus;
+  createdAt: Date;
+};
+
+// 候选用户分页查询结果
+export type RoleSelectableUsersResult = {
+  rows: RoleSelectableUserRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+};
