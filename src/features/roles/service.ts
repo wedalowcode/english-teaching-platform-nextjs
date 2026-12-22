@@ -46,11 +46,20 @@ export class RoleCodeAlreadyExistsError extends Error {
   }
 }
 
+
 // 系统角色不允许修改
 export class ProtectedSystemRoleError extends Error {
   constructor() {
     super("系统角色不允许修改");
     this.name = "ProtectedSystemRoleError";
+  }
+}
+
+// 系统角色不允许删除
+export class ProtectedSystemRoleDeleteError extends Error {
+  constructor() {
+    super("系统角色不允许删除");
+    this.name = "ProtectedSystemRoleDeleteError";
   }
 }
 // 查询角色列表
@@ -248,5 +257,56 @@ export async function updateRole(
     });
 
     return role;
+  });
+}
+
+// 删除角色
+export async function deleteRole(
+  roleId: string,
+  actor: AuditActor
+) {
+  return prisma.$transaction(async (tx) => {
+    // 删除之前先读取角色信息，作为审计快照
+    const role = await tx.role.findUniqueOrThrow({
+      where: {
+        id: roleId,
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        description: true,
+        isSystem: true,
+      },
+    });
+
+    // 系统角色不允许删除
+    if (role.isSystem) {
+      throw new ProtectedSystemRoleDeleteError();
+    }
+
+    // 删除角色
+    await tx.role.delete({
+      where: {
+        id: roleId,
+      },
+    });
+
+    // 写入删除审计日志
+    await writeAuditLog(tx, actor, {
+      action: "role.delete",
+      targetType: "role",
+      targetId: role.id,
+      targetLabel: `${role.name} (${role.code})`,
+      details: {
+        operation: "physical_delete",
+        snapshot: {
+          name: role.name,
+          code: role.code,
+          description: role.description,
+          isSystem: role.isSystem,
+        },
+      },
+    });
   });
 }

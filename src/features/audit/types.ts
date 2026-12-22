@@ -6,7 +6,8 @@ export type AuditAction =
   | "user.enable"
   | "user.disable"
   | "role.create"
-  | "role.update";
+  | "role.update"
+  | "role.delete";
 
 export type AuditOutcome =
   | "success"

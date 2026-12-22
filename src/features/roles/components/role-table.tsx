@@ -27,6 +27,8 @@ import { toast } from "sonner";
 
 import { RoleFormDialog } from "./role-form-dialog";
 import { RoleViewDrawer } from "./role-view-drawer";
+
+import { DeleteRoleDialog } from "./delete-role-dialog";
 // TanStack Table v9 显式启用分页和排序特性
 const features = tableFeatures({
   rowPaginationFeature,
@@ -49,6 +51,8 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
   const [viewOpen, setViewOpen] = useState(false);
   // 编辑角色弹窗状态
   const [editOpen, setEditOpen] = useState(false);
+  // 删除角色弹窗状态
+  const [deleteOpen, setDeleteOpen] = useState(false);
   // URL 参数变化时同步搜索框
   const [lastQuery, setLastQuery] = useState(params.q);
 
@@ -114,7 +118,8 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
         },
 
         onDelete: (role) => {
-          toast.info(`删除角色：${role.name}，后续实现`);
+          setSelectedRole(role);
+          setDeleteOpen(true);
         },
 
         onAssignUsers: (role) => {
@@ -236,6 +241,11 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
           onOpenChange={setEditOpen}
         />
       )}
+      <DeleteRoleDialog
+        role={selectedRole}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+      />
       <RoleViewDrawer
         role={selectedRole}
         open={viewOpen}
