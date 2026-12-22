@@ -18,12 +18,15 @@ import {
   resetUserPassword,
   deleteUser,
   ProtectedAdminError,
+  changeUserStatus,
+  ProtectedAdminStatusError,
 } from "./service";
 
 import {
   createUserSchema,
   updateUserSchema,
-  resetUserPasswordSchema
+  resetUserPasswordSchema,
+  changeUserStatusSchema,
 } from "./schema";
 
 import type { UpdateUserValues,ResetUserPasswordValues  } from "./schema";
@@ -35,7 +38,15 @@ export async function createUserAction(
 ): Promise<ActionResult> {
   // 身份验证放在 try 外面
   // 避免 redirect 被普通 catch 捕获
-  await requireUser();
+  const currentUser = await requireUser();
+
+  // 只有管理员可以创建用户
+  if (!isAdmin(currentUser)) {
+    return {
+      success: false,
+      message: "无权执行此操作",
+    };
+  }
 
   // 服务端再次校验
   const parsed = createUserSchema.safeParse(input);
@@ -57,7 +68,10 @@ export async function createUserAction(
   }
 
   try {
-    await createUser(parsed.data);
+    // 审计需要 IP 和 User-Agent，只能从请求头里取
+    const actor = await getAuditActor(currentUser);
+
+    await createUser(parsed.data, actor);
 
     return {
       success: true,
@@ -75,7 +89,10 @@ export async function createUserAction(
       };
     }
 
-    console.error("创建用户失败：", error);
+    // 不打印整个异常对象，避免带出 SQL 参数
+    console.error("createUserAction failed", {
+      code: prismaCode(error),
+    });
 
     return {
       success: false,
@@ -128,7 +145,6 @@ export async function updateUserAction(
     console.error("updateUserAction failed", {
       userId,
       code,
-      error,
     });
 
     // P2025：记录不存在，通常是列表已经过期
@@ -281,6 +297,82 @@ export async function deleteUserAction(
     return {
       success: false,
       message: "删除用户失败，请稍后重试",
+    };
+  }
+}
+
+// 管理员启用或禁用用户
+export async function changeUserStatusAction(
+  userId: string,
+  input: unknown
+): Promise<ActionResult> {
+  // 必须先验证当前用户是否登录
+  const currentUser = await requireUser();
+
+  // 只有管理员可以修改其他用户的账号状态
+  if (!isAdmin(currentUser)) {
+    return {
+      success: false,
+      message: "无权执行此操作",
+    };
+  }
+
+  // 校验输入
+  const parsed = changeUserStatusSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: "提交的数据不正确",
+      fieldErrors: getFieldErrors(parsed.error),
+    };
+  }
+
+  try {
+    // 获取操作人信息，用于审计
+    const actor = await getAuditActor(currentUser);
+
+    await changeUserStatus(
+      userId,
+      parsed.data.status,
+      actor
+    );
+
+    return {
+      success: true,
+      message:
+        parsed.data.status === "active"
+          ? "用户已启用"
+          : "用户已禁用",
+    };
+  } catch (error) {
+    // 管理员白名单账号不能被禁用
+    if (error instanceof ProtectedAdminStatusError) {
+      return {
+        success: false,
+        message: "不能禁用管理员账号",
+      };
+    }
+
+    const code = prismaCode(error);
+
+    console.error("changeUserStatusAction failed", {
+      userId,
+      status: parsed.data.status,
+      code,
+    });
+
+    // 用户不存在
+    if (code === "P2025") {
+      return {
+        success: false,
+        message: "用户不存在或已被删除，请刷新列表",
+      };
+    }
+
+    return {
+      success: false,
+      message: "修改账号状态失败，请稍后重试",
     };
   }
 }

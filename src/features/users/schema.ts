@@ -150,3 +150,12 @@ export const resetUserPasswordSchema = z
 export type ResetUserPasswordValues = z.infer<
   typeof resetUserPasswordSchema
 >;
+
+// 用户账号状态变更
+export const changeUserStatusSchema = z.object({
+  status: z.enum(["active", "disabled"]),
+});
+
+export type ChangeUserStatusValues = z.infer<
+  typeof changeUserStatusSchema
+>;

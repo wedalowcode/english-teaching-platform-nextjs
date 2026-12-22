@@ -1,12 +1,7 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  MoreHorizontal,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, MoreHorizontal } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -27,6 +22,8 @@ export type UserColumnActions = {
   onEdit: (user: UserListRow) => void;
   onDelete: (user: UserListRow) => void;
   onResetPassword: (user: UserListRow) => void;
+  // 修改用户账号状态
+  onToggleStatus: (user: UserListRow) => void;
 };
 
 // 可排序的表头
@@ -36,9 +33,7 @@ function SortableHeader({
 }: {
   column: {
     getIsSorted: () => false | "asc" | "desc";
-    getToggleSortingHandler: () =>
-      | ((event: unknown) => void)
-      | undefined;
+    getToggleSortingHandler: () => ((event: unknown) => void) | undefined;
   };
   title: string;
 }) {
@@ -68,37 +63,27 @@ function SortableHeader({
 // TanStack Table v9 的第一个泛型参数是 features，
 // 列定义无法预知表格启用了哪些 features，因此这里放宽为 any
 export function createUserColumns(
-  actions: UserColumnActions
+  actions: UserColumnActions,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): ColumnDef<any, UserListRow>[] {
   return [
     {
       accessorKey: "name",
-      header: ({ column }) => (
-        <SortableHeader column={column} title="姓名" />
-      ),
+      header: ({ column }) => <SortableHeader column={column} title="姓名" />,
       cell: ({ row }) => (
-        <span className="font-medium">
-          {row.original.name}
-        </span>
+        <span className="font-medium">{row.original.name}</span>
       ),
     },
 
     {
       accessorKey: "email",
-      header: ({ column }) => (
-        <SortableHeader column={column} title="邮箱" />
-      ),
+      header: ({ column }) => <SortableHeader column={column} title="邮箱" />,
     },
 
     {
       accessorKey: "phone",
       header: "手机号",
-      cell: ({ row }) => (
-        <span>
-          {row.original.phone || "-"}
-        </span>
-      ),
+      cell: ({ row }) => <span>{row.original.phone || "-"}</span>,
     },
 
     {
@@ -112,7 +97,7 @@ export function createUserColumns(
             className={
               status === "active"
                 ? "text-sm text-green-600"
-                : "text-sm text-muted-foreground"
+                : "text-sm text-red-600"
             }
           >
             {getUserStatusLabel(status)}
@@ -183,12 +168,11 @@ export function createUserColumns(
                   删除
                 </DropdownMenuItem>
 
-                <DropdownMenuItem
-                  onClick={() =>
-                    actions.onResetPassword(user)
-                  }
-                >
+                <DropdownMenuItem onClick={() => actions.onResetPassword(user)}>
                   重置密码
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => actions.onToggleStatus(user)}>
+                  {user.status === "active" ? "禁用账号" : "启用账号"}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

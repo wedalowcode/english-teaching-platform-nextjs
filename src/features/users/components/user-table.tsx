@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { UserFormDialog } from "./user-form-dialog";
@@ -31,6 +32,7 @@ import type { UserListRow } from "../types";
 import { UserViewDrawer } from "./user-view-drawer";
 import { ResetPasswordDialog } from "./reset-password-dialog";
 import { DeleteUserDialog } from "./delete-user-dialog";
+import { changeUserStatusAction } from "../actions";
 type UserTableProps = {
   rows: UserListRow[];
   total: number;
@@ -46,6 +48,7 @@ const features = tableFeatures({
 
 export function UserTable({ rows, total, params }: UserTableProps) {
   const updateUrl = useTableUrlState();
+  const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
   // 当前正在查看的用户
   const [selectedUser, setSelectedUser] = useState<UserListRow | null>(null);
@@ -114,6 +117,29 @@ export function UserTable({ rows, total, params }: UserTableProps) {
     },
   ];
 
+  // 启用/禁用账号
+  const handleToggleStatus = useCallback(
+    async (user: UserListRow) => {
+      const nextStatus =
+        user.status === "active" ? "disabled" : "active";
+
+      const result = await changeUserStatusAction(user.id, {
+        status: nextStatus,
+      });
+
+      if (!result.success) {
+        toast.error(result.message);
+        return;
+      }
+
+      toast.success(result.message ?? "账号状态已更新");
+
+      // 服务端数据变了，刷新列表
+      router.refresh();
+    },
+    [router],
+  );
+
   const columns = useMemo(
     () =>
       createUserColumns({
@@ -136,8 +162,10 @@ export function UserTable({ rows, total, params }: UserTableProps) {
           setSelectedUser(user);
           setResetOpen(true);
         },
+
+        onToggleStatus: handleToggleStatus,
       }),
-    [],
+    [handleToggleStatus],
   );
 
   const table = useTable({

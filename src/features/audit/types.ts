@@ -2,7 +2,9 @@ export type AuditAction =
   | "user.create"
   | "user.update"
   | "user.reset_password"
-  | "user.delete";
+  | "user.delete"
+  | "user.enable"
+  | "user.disable";
 
 export type AuditOutcome =
   | "success"

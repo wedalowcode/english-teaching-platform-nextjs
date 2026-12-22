@@ -136,6 +136,14 @@ export class ProtectedAdminError extends Error {
     this.name = "ProtectedAdminError";
   }
 }
+
+// 管理员白名单账号不允许通过普通用户管理操作禁用
+export class ProtectedAdminStatusError extends Error {
+  constructor() {
+    super("不能禁用管理员账号");
+    this.name = "ProtectedAdminStatusError";
+  }
+}
 // 判断是否是 Prisma 唯一约束冲突（P2002）
 function isUniqueConstraintError(error: unknown) {
   return (
@@ -153,7 +161,10 @@ export class CredentialAccountNotFoundError extends Error {
   }
 }
 // 创建用户
-export async function createUser(values: CreateUserValues) {
+export async function createUser(
+  values: CreateUserValues,
+  actor: AuditActor
+) {
   const { name, phone, email, password } = values;
 
   // 检查邮箱是否已经存在
@@ -195,6 +206,17 @@ export async function createUser(values: CreateUserValues) {
           providerId: "credential",
           userId,
           password: hashedPassword,
+        },
+      });
+
+      // 创建成功同样要留审计，且与业务写入在同一事务内
+      await writeAuditLog(tx, actor, {
+        action: "user.create",
+        targetType: "user",
+        targetId: userId,
+        targetLabel: `${name} (${email})`,
+        details: {
+          operation: "create_user",
         },
       });
     });
@@ -348,6 +370,76 @@ export async function deleteUser(
       targetLabel: `${user.name} (${user.email})`,
       details: {
         operation: "physical_delete",
+      },
+    });
+  });
+}
+
+// 管理员启用或禁用用户
+export async function changeUserStatus(
+  userId: string,
+  status: "active" | "disabled",
+  actor: AuditActor
+) {
+  await prisma.$transaction(async (tx) => {
+    // 查询目标用户当前状态
+    const user = await tx.user.findUniqueOrThrow({
+      where: {
+        id: userId,
+      },
+      select: {
+        name: true,
+        email: true,
+        status: true,
+      },
+    });
+
+    // 管理员白名单账号不能被禁用
+    if (status === "disabled" && isAdmin({ email: user.email })) {
+      throw new ProtectedAdminStatusError();
+    }
+
+    // 数据库中的空状态也按照禁用处理
+    const currentStatus =
+      user.status === "active" ? "active" : "disabled";
+
+    // 如果状态没有发生变化，不需要重复更新和记录审计
+    if (currentStatus === status) {
+      return;
+    }
+
+    // 更新用户状态
+    await tx.user.update({
+      where: {
+        id: userId,
+      },
+      data: {
+        status,
+      },
+    });
+
+    // 禁用账号时，删除该用户所有已有会话
+    if (status === "disabled") {
+      await tx.session.deleteMany({
+        where: {
+          userId,
+        },
+      });
+    }
+
+    // 写入审计日志
+    await writeAuditLog(tx, actor, {
+      action:
+        status === "active"
+          ? "user.enable"
+          : "user.disable",
+      targetType: "user",
+      targetId: userId,
+      targetLabel: `${user.name} (${user.email})`,
+      details: {
+        from: currentStatus,
+        to: status,
+        sessionsRevoked: status === "disabled",
       },
     });
   });
