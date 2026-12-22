@@ -23,8 +23,10 @@ import { createRoleColumns } from "./role-columns";
 import type { RoleListParams } from "../schema";
 import type { RoleListRow } from "../types";
 import { Plus } from "lucide-react";
+import { toast } from "sonner";
 
 import { RoleFormDialog } from "./role-form-dialog";
+import { RoleViewDrawer } from "./role-view-drawer";
 // TanStack Table v9 显式启用分页和排序特性
 const features = tableFeatures({
   rowPaginationFeature,
@@ -41,6 +43,11 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
   // 搜索框状态
   const [search, setSearch] = useState(params.q);
   const [createOpen, setCreateOpen] = useState(false);
+
+  // 当前正在查看的角色
+  const [selectedRole, setSelectedRole] = useState<RoleListRow | null>(null);
+  const [viewOpen, setViewOpen] = useState(false);
+  
   // URL 参数变化时同步搜索框
   const [lastQuery, setLastQuery] = useState(params.q);
 
@@ -87,8 +94,37 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
     },
   ];
 
+  // 点击查看：记录当前角色并打开抽屉
+  const handleView = (role: RoleListRow) => {
+    setSelectedRole(role);
+    setViewOpen(true);
+  };
+
   // 创建列定义
-  const columns = useMemo(() => createRoleColumns(), []);
+  const columns = useMemo(
+    () =>
+      createRoleColumns({
+        onView: handleView,
+
+        // 其余操作暂时提示，后续教程逐个实现
+        onEdit: (role) => {
+          toast.info(`修改角色：${role.name}，后续实现`);
+        },
+
+        onDelete: (role) => {
+          toast.info(`删除角色：${role.name}，后续实现`);
+        },
+
+        onAssignUsers: (role) => {
+          toast.info(`分配用户：${role.name}，后续实现`);
+        },
+
+        onAssignPermissions: (role) => {
+          toast.info(`分配权限：${role.name}，后续实现`);
+        },
+      }),
+    [],
+  );
 
   // 创建表格实例
   const table = useTable({
@@ -187,6 +223,12 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
       <RoleFormDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
+      />
+
+      <RoleViewDrawer
+        role={selectedRole}
+        open={viewOpen}
+        onOpenChange={setViewOpen}
       />
 
       {/* 分页 */}
