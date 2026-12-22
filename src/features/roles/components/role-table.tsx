@@ -29,6 +29,8 @@ import { RoleFormDialog } from "./role-form-dialog";
 import { RoleViewDrawer } from "./role-view-drawer";
 
 import { DeleteRoleDialog } from "./delete-role-dialog";
+
+import { useRouter } from "next/navigation";
 // TanStack Table v9 显式启用分页和排序特性
 const features = tableFeatures({
   rowPaginationFeature,
@@ -55,7 +57,7 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   // URL 参数变化时同步搜索框
   const [lastQuery, setLastQuery] = useState(params.q);
-
+  const router = useRouter();
   if (lastQuery !== params.q) {
     setLastQuery(params.q);
     setSearch(params.q);
@@ -123,14 +125,14 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
         },
 
         onAssignUsers: (role) => {
-          toast.info(`分配用户：${role.name}，后续实现`);
+          router.push(`/admin/roles/${role.id}/users`);
         },
 
         onAssignPermissions: (role) => {
           toast.info(`分配权限：${role.name}，后续实现`);
         },
       }),
-    [],
+    [router],
   );
 
   // 创建表格实例

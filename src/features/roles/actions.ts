@@ -1,9 +1,6 @@
 "use server";
 
-import {
-  requireUser,
-  isAdmin,
-} from "@/features/auth/session";
+import { requireUser, isAdmin } from "@/features/auth/session";
 
 import { getAuditActor } from "@/features/audit/context";
 
@@ -17,6 +14,7 @@ import {
   RoleCodeAlreadyExistsError,
   ProtectedSystemRoleError,
   ProtectedSystemRoleDeleteError,
+  RoleHasMembersError,
 } from "./service";
 
 import { createRoleSchema, updateRoleSchema } from "./schema";
@@ -24,9 +22,7 @@ import { createRoleSchema, updateRoleSchema } from "./schema";
 import type { ActionResult } from "@/components/form/types";
 
 // 管理员创建角色
-export async function createRoleAction(
-  input: unknown
-): Promise<ActionResult> {
+export async function createRoleAction(input: unknown): Promise<ActionResult> {
   // 先验证当前用户是否登录
   const currentUser = await requireUser();
 
@@ -88,7 +84,7 @@ export async function createRoleAction(
 // 管理员更新角色
 export async function updateRoleAction(
   roleId: string,
-  input: unknown
+  input: unknown,
 ): Promise<ActionResult> {
   // 先验证当前用户是否登录
   const currentUser = await requireUser();
@@ -154,9 +150,7 @@ export async function updateRoleAction(
 }
 
 // 管理员删除角色
-export async function deleteRoleAction(
-  roleId: string
-): Promise<ActionResult> {
+export async function deleteRoleAction(roleId: string): Promise<ActionResult> {
   // 验证当前用户是否登录
   const currentUser = await requireUser();
 
@@ -185,6 +179,14 @@ export async function deleteRoleAction(
       return {
         success: false,
         message: "系统角色不允许删除",
+      };
+    }
+
+    // 角色存在关联成员
+    if (error instanceof RoleHasMembersError) {
+      return {
+        success: false,
+        message: "该角色存在关联数据，无法删除",
       };
     }
 

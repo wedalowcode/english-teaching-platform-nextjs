@@ -56,17 +56,18 @@ model CustomerFollowUp {
 }
 
 model User {
-  id            String    @id
+  id            String     @id
   name          String
   email         String
-  emailVerified Boolean   @default(false)
+  emailVerified Boolean    @default(false)
   image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
   phone         String?
-  status        String?   @default("active")
+  status        String?    @default("active")
   sessions      Session[]
   accounts      Account[]
+  roles         UserRole[]
 
   @@unique([email])
   @@map("user")
@@ -121,17 +122,17 @@ model Verification {
 }
 
 model AuditLog {
-  id          String   @id @default(uuid())
-  createdAt   DateTime @default(now())
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
 
   // 操作人快照，不建立 User 外键
-  actorId     String
-  actorName   String
-  actorEmail  String
+  actorId    String
+  actorName  String
+  actorEmail String
 
   // 操作类型和结果
-  action      String
-  outcome     String   @default("success")
+  action  String
+  outcome String @default("success")
 
   // 操作对象快照，不建立 User 外键
   targetType  String
@@ -139,11 +140,11 @@ model AuditLog {
   targetLabel String?
 
   // 操作详情
-  details     Json?
+  details Json?
 
   // 请求上下文
-  ip          String?
-  userAgent   String?
+  ip        String?
+  userAgent String?
 
   @@index([targetType, targetId, createdAt])
   @@index([actorId, createdAt])
@@ -173,5 +174,31 @@ model Role {
   // 更新时间
   updatedAt DateTime @updatedAt
 
+  users UserRole[]
+
   @@map("roles")
+}
+
+// 用户角色关联模型
+model UserRole {
+  // 用户 ID
+  userId String @map("user_id")
+
+  // 角色 ID
+  roleId String @map("role_id")
+
+  // 分配时间
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // 关联用户，删除用户时清理关联
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // 关联角色，存在成员时禁止删除角色
+  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  // 同一个用户不能重复分配同一个角色
+  @@id([userId, roleId])
+  // 按角色查询成员时使用
+  @@index([roleId])
+  @@map("user_roles")
 }

@@ -8,9 +8,10 @@ import { requireAdmin } from "@/features/auth/session";
 import type {
   CreateRoleValues,
   RoleListParams,
+  RoleMemberListParams,
   UpdateRoleValues,
 } from "./schema";
-import type { RoleListRow } from "./types";
+import type { RoleListRow, RoleMemberListRow } from "./types";
 import type { AuditActor } from "@/features/audit/types";
 import { writeAuditLog } from "@/features/audit/service";
 import { prismaCode } from "@/lib/prisma-error";
@@ -18,7 +19,7 @@ import { prismaCode } from "@/lib/prisma-error";
 // 排序字段映射
 function getOrderBy(
   sort: RoleListParams["sort"],
-  order: RoleListParams["order"]
+  order: RoleListParams["order"],
 ): Prisma.RoleOrderByWithRelationInput {
   switch (sort) {
     case "name":
@@ -46,7 +47,6 @@ export class RoleCodeAlreadyExistsError extends Error {
   }
 }
 
-
 // 系统角色不允许修改
 export class ProtectedSystemRoleError extends Error {
   constructor() {
@@ -62,20 +62,21 @@ export class ProtectedSystemRoleDeleteError extends Error {
     this.name = "ProtectedSystemRoleDeleteError";
   }
 }
+
+// 角色存在关联成员，不允许删除
+export class RoleHasMembersError extends Error {
+  constructor() {
+    super("该角色存在关联数据，无法删除");
+    this.name = "RoleHasMembersError";
+  }
+}
+
 // 查询角色列表
-export async function listRoles(
-  params: RoleListParams
-) {
+export async function listRoles(params: RoleListParams) {
   // 只有管理员可以查询角色列表
   await requireAdmin();
 
-  const {
-    page,
-    pageSize,
-    q,
-    sort,
-    order,
-  } = params;
+  const { page, pageSize, q, sort, order } = params;
 
   // 构造查询条件
   const where: Prisma.RoleWhereInput = {};
@@ -139,15 +140,8 @@ export async function listRoles(
 }
 
 // 创建角色
-export async function createRole(
-  values: CreateRoleValues,
-  actor: AuditActor
-) {
-  const {
-    name,
-    code,
-    description,
-  } = values;
+export async function createRole(values: CreateRoleValues, actor: AuditActor) {
+  const { name, code, description } = values;
 
   // 角色数据和审计日志必须同时成功
   return prisma.$transaction(async (tx) => {
@@ -188,12 +182,9 @@ export async function createRole(
 export async function updateRole(
   roleId: string,
   values: UpdateRoleValues,
-  actor: AuditActor
+  actor: AuditActor,
 ) {
-  const {
-    name,
-    description,
-  } = values;
+  const { name, description } = values;
 
   // 角色更新和审计日志必须同时成功
   return prisma.$transaction(async (tx) => {
@@ -261,10 +252,7 @@ export async function updateRole(
 }
 
 // 删除角色
-export async function deleteRole(
-  roleId: string,
-  actor: AuditActor
-) {
+export async function deleteRole(roleId: string, actor: AuditActor) {
   return prisma.$transaction(async (tx) => {
     // 删除之前先读取角色信息，作为审计快照
     const role = await tx.role.findUniqueOrThrow({
@@ -283,6 +271,17 @@ export async function deleteRole(
     // 系统角色不允许删除
     if (role.isSystem) {
       throw new ProtectedSystemRoleDeleteError();
+    }
+
+    // 检查角色是否存在关联成员
+    const memberCount = await tx.userRole.count({
+      where: {
+        roleId,
+      },
+    });
+
+    if (memberCount > 0) {
+      throw new RoleHasMembersError();
     }
 
     // 删除角色
@@ -309,4 +308,116 @@ export async function deleteRole(
       },
     });
   });
+}
+
+// 查询角色成员
+export async function listRoleMembers(
+  roleId: string,
+  params: RoleMemberListParams,
+) {
+  // 只有管理员可以查询角色成员
+  await requireAdmin();
+
+  const { page, pageSize, q } = params;
+
+  // 确认角色存在
+  const role = await prisma.role.findUnique({
+    where: {
+      id: roleId,
+    },
+    select: {
+      id: true,
+      name: true,
+    },
+  });
+
+  if (!role) {
+    return null;
+  }
+
+  // 构造查询条件
+  const where: Prisma.UserRoleWhereInput = {
+    roleId,
+  };
+
+  // 按用户姓名、邮箱或手机号搜索
+  if (q) {
+    where.user = {
+      is: {
+        OR: [
+          {
+            name: {
+              contains: q,
+              mode: "insensitive",
+            },
+          },
+          {
+            email: {
+              contains: q,
+              mode: "insensitive",
+            },
+          },
+          {
+            phone: {
+              contains: q,
+            },
+          },
+        ],
+      },
+    };
+  }
+
+  // 查询当前页成员和总记录数
+  const [rows, total] = await prisma.$transaction([
+    prisma.userRole.findMany({
+      where,
+
+      orderBy: [
+        {
+          createdAt: "desc",
+        },
+        {
+          userId: "asc",
+        },
+      ],
+
+      skip: (page - 1) * pageSize,
+
+      take: pageSize,
+
+      select: {
+        createdAt: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            status: true,
+          },
+        },
+      },
+    }),
+
+    prisma.userRole.count({
+      where,
+    }),
+  ]);
+
+  return {
+    role,
+    rows: rows.map((item) => ({
+      id: item.user.id,
+      name: item.user.name,
+      email: item.user.email,
+      phone: item.user.phone,
+      // 数据库中 status 允许为空，空值等效于不可登录，统一按禁用处理
+      status: item.user.status === "active" ? "active" : "disabled",
+      assignedAt: item.createdAt,
+    })) satisfies RoleMemberListRow[],
+    total,
+    page,
+    pageSize,
+    pageCount: Math.ceil(total / pageSize),
+  };
 }

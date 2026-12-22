@@ -97,3 +97,30 @@ export const viewRoleSchema = z.object({
 export type ViewRoleValues = z.infer<
   typeof viewRoleSchema
 >;
+
+// 角色成员列表查询参数
+export const roleMemberListParamsSchema = z.object({
+  // 当前页码
+  page: z.coerce.number().int().min(1).default(1),
+
+  // 每页数量
+  pageSize: z
+    .coerce
+    .number()
+    .pipe(
+      z.union([
+        z.literal(10),
+        z.literal(20),
+        z.literal(50),
+      ])
+    )
+    .default(10),
+
+  // 搜索关键词
+  q: z.string().trim().max(100).default(""),
+});
+
+// 根据 Schema 推导 TypeScript 类型
+export type RoleMemberListParams = z.infer<
+  typeof roleMemberListParamsSchema
+>;
