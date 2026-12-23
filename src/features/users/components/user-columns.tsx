@@ -17,6 +17,8 @@ import { formatDateTime } from "@/lib/format-date";
 
 import type { UserListRow } from "../types";
 
+import type { PermissionCode } from "@/features/permissions/constants";
+
 // 操作列用到的回调
 export type UserColumnActions = {
   onView: (user: UserListRow) => void;
@@ -25,6 +27,8 @@ export type UserColumnActions = {
   onResetPassword: (user: UserListRow) => void;
   // 修改用户账号状态
   onToggleStatus: (user: UserListRow) => void;
+  // 判断当前用户是否拥有指定权限
+  can: (code: PermissionCode) => boolean;
 };
 
 // 可排序的表头
@@ -126,53 +130,80 @@ export function createUserColumns(
       cell: ({ row }) => {
         const user = row.original;
 
+        const canView = actions.can("user:read");
+        const canEdit = actions.can("user:update");
+        const canDelete = actions.can("user:delete");
+        const canResetPassword = actions.can("user:reset_password");
+        const canChangeStatus = actions.can("user:change_status");
+
+        // 下拉菜单里只要有一项可用就显示
+        const hasMoreActions =
+          canDelete || canResetPassword || canChangeStatus;
+
         return (
           <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => actions.onView(user)}
-            >
-              查看
-            </Button>
-
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => actions.onEdit(user)}
-            >
-              修改
-            </Button>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="更多操作"
-                  />
-                }
+            {canView && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => actions.onView(user)}
               >
-                <MoreHorizontal />
-              </DropdownMenuTrigger>
+                查看
+              </Button>
+            )}
 
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  variant="destructive"
-                  onClick={() => actions.onDelete(user)}
+            {canEdit && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => actions.onEdit(user)}
+              >
+                修改
+              </Button>
+            )}
+
+            {hasMoreActions && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="更多操作"
+                    />
+                  }
                 >
-                  删除
-                </DropdownMenuItem>
+                  <MoreHorizontal />
+                </DropdownMenuTrigger>
 
-                <DropdownMenuItem onClick={() => actions.onResetPassword(user)}>
-                  重置密码
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => actions.onToggleStatus(user)}>
-                  {user.status === "active" ? "禁用账号" : "启用账号"}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                <DropdownMenuContent align="end">
+                  {canDelete && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onClick={() => actions.onDelete(user)}
+                    >
+                      删除
+                    </DropdownMenuItem>
+                  )}
+
+                  {canResetPassword && (
+                    <DropdownMenuItem
+                      onClick={() => actions.onResetPassword(user)}
+                    >
+                      重置密码
+                    </DropdownMenuItem>
+                  )}
+
+                  {canChangeStatus && (
+                    <DropdownMenuItem
+                      onClick={() => actions.onToggleStatus(user)}
+                    >
+                      {user.status === "active" ? "禁用账号" : "启用账号"}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         );
       },

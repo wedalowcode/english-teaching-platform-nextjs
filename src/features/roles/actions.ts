@@ -1,8 +1,13 @@
 "use server";
 
-import { requireUser, isAdmin } from "@/features/auth/session";
+import { requireUser } from "@/features/auth/session";
 
 import { getAuditActor } from "@/features/audit/context";
+
+import {
+  can,
+  PermissionDeniedError,
+} from "@/features/permissions/access";
 
 import { getFieldErrors } from "@/lib/form-errors";
 import { prismaCode } from "@/lib/prisma-error";
@@ -25,6 +30,8 @@ import {
   ProtectedSystemRolePermissionError,
   RoleNotFoundError,
   ProtectedSuperAdminMembersError,
+  ProtectedRoleScopeError,
+  CannotGrantPermissionError,
   LastSuperAdminMemberError,
   DisabledUserCannotBeMemberError,
 } from "./errors";
@@ -46,8 +53,8 @@ export async function createRoleAction(input: unknown): Promise<ActionResult> {
   // 先验证当前用户是否登录
   const currentUser = await requireUser();
 
-  // 只有管理员可以创建角色
-  if (!isAdmin(currentUser)) {
+  // 必须有创建角色权限
+  if (!(await can("role:create"))) {
     return {
       success: false,
       message: "无权执行此操作",
@@ -77,6 +84,14 @@ export async function createRoleAction(input: unknown): Promise<ActionResult> {
       message: "角色创建成功",
     };
   } catch (error) {
+    // 权限不足
+    if (error instanceof PermissionDeniedError) {
+      return {
+        success: false,
+        message: "无权执行此操作",
+      };
+    }
+
     // 角色编码重复
     if (error instanceof RoleCodeAlreadyExistsError) {
       return {
@@ -109,8 +124,8 @@ export async function updateRoleAction(
   // 先验证当前用户是否登录
   const currentUser = await requireUser();
 
-  // 只有管理员可以修改角色
-  if (!isAdmin(currentUser)) {
+  // 必须有修改角色权限
+  if (!(await can("role:update"))) {
     return {
       success: false,
       message: "无权执行此操作",
@@ -140,6 +155,14 @@ export async function updateRoleAction(
       message: "角色更新成功",
     };
   } catch (error) {
+    // 权限不足
+    if (error instanceof PermissionDeniedError) {
+      return {
+        success: false,
+        message: "无权执行此操作",
+      };
+    }
+
     // 系统角色不允许修改
     if (error instanceof ProtectedSystemRoleError) {
       return {
@@ -174,8 +197,8 @@ export async function deleteRoleAction(roleId: string): Promise<ActionResult> {
   // 验证当前用户是否登录
   const currentUser = await requireUser();
 
-  // 只有管理员可以删除角色
-  if (!isAdmin(currentUser)) {
+  // 必须有删除角色权限
+  if (!(await can("role:delete"))) {
     return {
       success: false,
       message: "无权执行此操作",
@@ -194,6 +217,14 @@ export async function deleteRoleAction(roleId: string): Promise<ActionResult> {
       message: "角色已删除",
     };
   } catch (error) {
+    // 权限不足
+    if (error instanceof PermissionDeniedError) {
+      return {
+        success: false,
+        message: "无权执行此操作",
+      };
+    }
+
     // 系统角色不允许删除
     if (error instanceof ProtectedSystemRoleDeleteError) {
       return {
@@ -247,10 +278,10 @@ export async function addRoleMembersAction(
   input: unknown,
 ): Promise<ActionResult<number>> {
   // 验证当前用户是否登录
-  const currentUser = await requireUser();
+  await requireUser();
 
-  // 只有管理员可以维护角色成员
-  if (!isAdmin(currentUser)) {
+  // 必须有分配用户权限
+  if (!(await can("role:assign_users"))) {
     return {
       success: false,
       message: "无权执行此操作",
@@ -269,11 +300,8 @@ export async function addRoleMembersAction(
   }
 
   try {
-    // 获取审计操作人信息
-    const actor = await getAuditActor(currentUser);
-
     // 调用 Service 添加成员
-    const added = await addRoleMembers(roleId, parsed.data.userIds, actor);
+    const added = await addRoleMembers(roleId, parsed.data.userIds);
 
     return {
       success: true,
@@ -281,11 +309,27 @@ export async function addRoleMembersAction(
       message: `已添加 ${added} 名成员`,
     };
   } catch (error) {
+    // 权限不足
+    if (error instanceof PermissionDeniedError) {
+      return {
+        success: false,
+        message: "无权执行此操作",
+      };
+    }
+
     // 超管角色只能由超管管理员维护
     if (error instanceof ProtectedSuperAdminMembersError) {
       return {
         success: false,
-        message: "只有超管管理员可以维护超管角色成员",
+        message: error.message,
+      };
+    }
+
+    // 不能管理权限超出自身范围的角色
+    if (error instanceof ProtectedRoleScopeError) {
+      return {
+        success: false,
+        message: error.message,
       };
     }
 
@@ -325,10 +369,10 @@ export async function removeRoleMemberAction(
   userId: string,
 ): Promise<ActionResult<boolean>> {
   // 验证当前用户是否登录
-  const currentUser = await requireUser();
+  await requireUser();
 
-  // 只有管理员可以维护角色成员
-  if (!isAdmin(currentUser)) {
+  // 必须有分配用户权限
+  if (!(await can("role:assign_users"))) {
     return {
       success: false,
       message: "无权执行此操作",
@@ -336,11 +380,8 @@ export async function removeRoleMemberAction(
   }
 
   try {
-    // 获取审计操作人信息
-    const actor = await getAuditActor(currentUser);
-
     // 调用 Service 移除成员
-    const removed = await removeRoleMember(roleId, userId, actor);
+    const removed = await removeRoleMember(roleId, userId);
 
     return {
       success: true,
@@ -348,11 +389,27 @@ export async function removeRoleMemberAction(
       message: removed ? "成员已移除" : "该用户已不在当前角色中",
     };
   } catch (error) {
+    // 权限不足
+    if (error instanceof PermissionDeniedError) {
+      return {
+        success: false,
+        message: "无权执行此操作",
+      };
+    }
+
     // 超管角色只能由超管管理员维护
     if (error instanceof ProtectedSuperAdminMembersError) {
       return {
         success: false,
-        message: "只有超管管理员可以维护超管角色成员",
+        message: error.message,
+      };
+    }
+
+    // 不能管理权限超出自身范围的角色
+    if (error instanceof ProtectedRoleScopeError) {
+      return {
+        success: false,
+        message: error.message,
       };
     }
 
@@ -360,7 +417,7 @@ export async function removeRoleMemberAction(
     if (error instanceof LastSuperAdminMemberError) {
       return {
         success: false,
-        message: "超管角色至少需要保留一名启用状态的成员",
+        message: error.message,
       };
     }
 
@@ -371,6 +428,14 @@ export async function removeRoleMemberAction(
       userId,
       code,
     });
+
+    // 并发事务冲突
+    if (code === "P2034") {
+      return {
+        success: false,
+        message: "操作冲突，请稍后重试",
+      };
+    }
 
     // 角色不存在
     if (code === "P2025") {
@@ -394,10 +459,10 @@ export async function listSelectableUsersAction(
   input: unknown,
 ): Promise<ActionResult<RoleSelectableUsersResult>> {
   // 验证当前用户是否登录
-  const currentUser = await requireUser();
+  await requireUser();
 
-  // 只有管理员可以查询候选用户
-  if (!isAdmin(currentUser)) {
+  // 必须有分配用户权限
+  if (!(await can("role:assign_users"))) {
     return {
       success: false,
       message: "无权执行此操作",
@@ -415,12 +480,32 @@ export async function listSelectableUsersAction(
     };
   }
 
-  const result = await listSelectableUsers(roleId, parsed.data);
+  try {
+    const result = await listSelectableUsers(roleId, parsed.data);
 
-  return {
-    success: true,
-    data: result,
-  };
+    return {
+      success: true,
+      data: result,
+    };
+  } catch (error) {
+    // 权限不足
+    if (error instanceof PermissionDeniedError) {
+      return {
+        success: false,
+        message: "无权执行此操作",
+      };
+    }
+
+    console.error("listSelectableUsersAction failed", {
+      roleId,
+      code: prismaCode(error),
+    });
+
+    return {
+      success: false,
+      message: "查询候选用户失败，请稍后重试",
+    };
+  }
 }
 
 // 管理员保存角色权限
@@ -431,8 +516,8 @@ export async function saveRolePermissionsAction(
   // 验证当前用户是否登录
   const currentUser = await requireUser();
 
-  // 只有管理员白名单中的用户可以分配权限
-  if (!isAdmin(currentUser)) {
+  // 必须有分配权限权限
+  if (!(await can("role:assign_permission"))) {
     return {
       success: false,
       message: "无权执行此操作",
@@ -466,11 +551,35 @@ export async function saveRolePermissionsAction(
       message: `权限保存成功，新增 ${result.added} 项，移除 ${result.removed} 项`,
     };
   } catch (error) {
+    // 权限不足
+    if (error instanceof PermissionDeniedError) {
+      return {
+        success: false,
+        message: "无权执行此操作",
+      };
+    }
+
     // 系统角色不允许修改权限
     if (error instanceof ProtectedSystemRolePermissionError) {
       return {
         success: false,
         message: "系统角色不允许修改权限",
+      };
+    }
+
+    // 不能管理权限超出自身范围的角色
+    if (error instanceof ProtectedRoleScopeError) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    }
+
+    // 不能分配自己没有的权限
+    if (error instanceof CannotGrantPermissionError) {
+      return {
+        success: false,
+        message: error.message,
       };
     }
 

@@ -1,11 +1,15 @@
 "use server";
 
-import {
-  requireUser,
-  isAdmin,
-} from "@/features/auth/session";
+import { requireUser } from "@/features/auth/session";
 
 import { getAuditActor } from "@/features/audit/context";
+
+import {
+  can,
+  PermissionDeniedError,
+} from "@/features/permissions/access";
+
+import { LastSuperAdminMemberError } from "@/features/roles/errors";
 
 import { getFieldErrors } from "@/lib/form-errors";
 import { prismaCode } from "@/lib/prisma-error";
@@ -17,9 +21,8 @@ import {
   CredentialAccountNotFoundError,
   resetUserPassword,
   deleteUser,
-  ProtectedAdminError,
+  ProtectedUserScopeError,
   changeUserStatus,
-  ProtectedAdminStatusError,
 } from "./service";
 
 import {
@@ -40,8 +43,8 @@ export async function createUserAction(
   // 避免 redirect 被普通 catch 捕获
   const currentUser = await requireUser();
 
-  // 只有管理员可以创建用户
-  if (!isAdmin(currentUser)) {
+  // 必须有创建用户权限
+  if (!(await can("user:create"))) {
     return {
       success: false,
       message: "无权执行此操作",
@@ -78,6 +81,14 @@ export async function createUserAction(
       message: "用户创建成功",
     };
   } catch (error) {
+    // 权限不足
+    if (error instanceof PermissionDeniedError) {
+      return {
+        success: false,
+        message: "无权执行此操作",
+      };
+    }
+
     // 邮箱冲突是预期内的业务结果
     if (error instanceof EmailAlreadyUsedError) {
       return {
@@ -109,8 +120,8 @@ export async function updateUserAction(
   // 身份验证放在 try 外面，避免 redirect 被普通 catch 捕获
   const currentUser = await requireUser();
 
-  // 只有管理员可以修改用户资料
-  if (!isAdmin(currentUser)) {
+  // 必须有修改用户权限
+  if (!(await can("user:update"))) {
     return {
       success: false,
       message: "无权执行此操作",
@@ -139,6 +150,30 @@ export async function updateUserAction(
       message: "用户资料已更新",
     };
   } catch (error) {
+    // 权限不足
+    if (error instanceof PermissionDeniedError) {
+      return {
+        success: false,
+        message: "无权执行此操作",
+      };
+    }
+
+    // 不能管理权限超出自身范围的用户
+    if (error instanceof ProtectedUserScopeError) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    }
+
+    // 不能禁用最后一名启用的超级管理员
+    if (error instanceof LastSuperAdminMemberError) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    }
+
     const code = prismaCode(error);
 
     // 只记录必要上下文和错误码，不打印整个异常对象
@@ -146,6 +181,14 @@ export async function updateUserAction(
       userId,
       code,
     });
+
+    // 并发事务冲突
+    if (code === "P2034") {
+      return {
+        success: false,
+        message: "操作冲突，请稍后重试",
+      };
+    }
 
     // P2025：记录不存在，通常是列表已经过期
     if (code === "P2025") {
@@ -169,7 +212,8 @@ export async function resetUserPasswordAction(
 ): Promise<ActionResult> {
   const currentUser = await requireUser();
 
-  if (!isAdmin(currentUser)) {
+  // 必须有重置密码权限
+  if (!(await can("user:reset_password"))) {
     return {
       success: false,
       message: "无权执行此操作",
@@ -202,6 +246,22 @@ export async function resetUserPasswordAction(
       message: "密码已重置，该用户需要重新登录",
     };
   } catch (error) {
+    // 权限不足
+    if (error instanceof PermissionDeniedError) {
+      return {
+        success: false,
+        message: "无权执行此操作",
+      };
+    }
+
+    // 不能管理权限超出自身范围的用户
+    if (error instanceof ProtectedUserScopeError) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    }
+
     // 第三方登录创建的账号没有密码，属于业务结果而不是系统异常
     if (error instanceof CredentialAccountNotFoundError) {
       return {
@@ -237,7 +297,8 @@ export async function deleteUserAction(
 ): Promise<ActionResult> {
   const currentUser = await requireUser();
 
-  if (!isAdmin(currentUser)) {
+  // 必须有删除用户权限
+  if (!(await can("user:delete"))) {
     return {
       success: false,
       message: "无权执行此操作",
@@ -262,11 +323,27 @@ export async function deleteUserAction(
       message: "用户已删除",
     };
   } catch (error) {
-    // 业务错误先判断，它没有 Prisma 错误码
-    if (error instanceof ProtectedAdminError) {
+    // 权限不足
+    if (error instanceof PermissionDeniedError) {
       return {
         success: false,
-        message: "不能删除管理员白名单中的账号",
+        message: "无权执行此操作",
+      };
+    }
+
+    // 不能管理权限超出自身范围的用户
+    if (error instanceof ProtectedUserScopeError) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    }
+
+    // 不能删除最后一名启用的超级管理员
+    if (error instanceof LastSuperAdminMemberError) {
+      return {
+        success: false,
+        message: error.message,
       };
     }
 
@@ -276,6 +353,14 @@ export async function deleteUserAction(
       userId,
       code,
     });
+
+    // 并发事务冲突
+    if (code === "P2034") {
+      return {
+        success: false,
+        message: "操作冲突，请稍后重试",
+      };
+    }
 
     // P2025：目标记录已经不存在
     if (code === "P2025") {
@@ -309,8 +394,8 @@ export async function changeUserStatusAction(
   // 必须先验证当前用户是否登录
   const currentUser = await requireUser();
 
-  // 只有管理员可以修改其他用户的账号状态
-  if (!isAdmin(currentUser)) {
+  // 必须有修改账号状态权限
+  if (!(await can("user:change_status"))) {
     return {
       success: false,
       message: "无权执行此操作",
@@ -346,11 +431,27 @@ export async function changeUserStatusAction(
           : "用户已禁用",
     };
   } catch (error) {
-    // 管理员白名单账号不能被禁用
-    if (error instanceof ProtectedAdminStatusError) {
+    // 权限不足
+    if (error instanceof PermissionDeniedError) {
       return {
         success: false,
-        message: "不能禁用管理员账号",
+        message: "无权执行此操作",
+      };
+    }
+
+    // 不能管理权限超出自身范围的用户
+    if (error instanceof ProtectedUserScopeError) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    }
+
+    // 不能禁用最后一名启用的超级管理员
+    if (error instanceof LastSuperAdminMemberError) {
+      return {
+        success: false,
+        message: error.message,
       };
     }
 
@@ -361,6 +462,14 @@ export async function changeUserStatusAction(
       status: parsed.data.status,
       code,
     });
+
+    // 并发事务冲突
+    if (code === "P2034") {
+      return {
+        success: false,
+        message: "操作冲突，请稍后重试",
+      };
+    }
 
     // 用户不存在
     if (code === "P2025") {

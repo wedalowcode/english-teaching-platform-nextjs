@@ -33,6 +33,8 @@ import { UserViewDrawer } from "./user-view-drawer";
 import { ResetPasswordDialog } from "./reset-password-dialog";
 import { DeleteUserDialog } from "./delete-user-dialog";
 import { changeUserStatusAction } from "../actions";
+
+import { useCan } from "@/features/permissions/provider";
 type UserTableProps = {
   rows: UserListRow[];
   total: number;
@@ -49,6 +51,7 @@ const features = tableFeatures({
 export function UserTable({ rows, total, params }: UserTableProps) {
   const updateUrl = useTableUrlState();
   const router = useRouter();
+  const can = useCan();
   const [createOpen, setCreateOpen] = useState(false);
   // 当前正在查看的用户
   const [selectedUser, setSelectedUser] = useState<UserListRow | null>(null);
@@ -164,8 +167,10 @@ export function UserTable({ rows, total, params }: UserTableProps) {
         },
 
         onToggleStatus: handleToggleStatus,
+
+        can,
       }),
-    [handleToggleStatus],
+    [handleToggleStatus, can],
   );
 
   const table = useTable({
@@ -266,10 +271,12 @@ export function UserTable({ rows, total, params }: UserTableProps) {
         emptyMessage="暂无符合条件的用户"
         toolbar={
           <div className="flex justify-end">
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus />
-              新增用户
-            </Button>
+            {can("user:create") && (
+              <Button onClick={() => setCreateOpen(true)}>
+                <Plus />
+                新增用户
+              </Button>
+            )}
           </div>
         }
       />

@@ -16,7 +16,7 @@ import {
 import {
   listUsers,
 } from "@/features/users/service";
-import { requireAdmin } from "@/features/auth/session";
+import { requirePermission } from "@/features/permissions/access";
 import { redirect } from "next/navigation";
 type UsersPageProps = {
   searchParams: Promise<
@@ -31,8 +31,8 @@ export const instant = false;
 export default async function UsersPage({
   searchParams,
 }: UsersPageProps) {
-  // 必须是管理员才能进入用户管理
-  await requireAdmin();
+  // 必须拥有查看用户权限才能进入用户管理
+  await requirePermission("user:read");
   // 读取 URL 参数
   const rawParams = await searchParams;
 

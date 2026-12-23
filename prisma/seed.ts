@@ -135,14 +135,101 @@ async function seedAccounts(accounts: SeedAccount[]) {
   }
 }
 
+async function bindSuperAdminMembers() {
+  const adminEmails = [
+    ...(process.env.ADMIN_EMAILS ?? "").split(","),
+    ...seedAdminAccounts.map((item) => item.email ?? ""),
+  ]
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
+
+  const uniqueEmails = [...new Set(adminEmails)];
+
+  if (uniqueEmails.length === 0) {
+    throw new Error("没有配置初始超级管理员邮箱");
+  }
+
+  const role = await prisma.role.findUnique({
+    where: {
+      code: "super_admin",
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  if (!role) {
+    throw new Error("super_admin 角色不存在");
+  }
+
+  // 检查当前是否已经存在启用的超级管理员
+  const activeMemberCount = await prisma.userRole.count({
+    where: {
+      roleId: role.id,
+      user: {
+        is: {
+          status: "active",
+        },
+      },
+    },
+  });
+
+  // 已经存在启用的超级管理员，不再自动绑定
+  // 避免每次执行 Seed 都把已撤销的管理员重新加回来
+  if (activeMemberCount > 0) {
+    console.log("已经存在启用的超级管理员，跳过自动绑定");
+    return;
+  }
+
+  const users = await prisma.user.findMany({
+    where: {
+      email: {
+        in: uniqueEmails,
+      },
+      status: "active",
+    },
+    select: {
+      id: true,
+      email: true,
+    },
+  });
+
+  const foundEmails = new Set(
+    users.map((user) => user.email.toLowerCase()),
+  );
+
+  const missingEmails = uniqueEmails.filter(
+    (email) => !foundEmails.has(email),
+  );
+
+  if (missingEmails.length > 0) {
+    throw new Error(
+      `以下管理员账号不存在或未启用：${missingEmails.join(", ")}`,
+    );
+  }
+
+  await prisma.userRole.createMany({
+    data: users.map((user) => ({
+      userId: user.id,
+      roleId: role.id,
+    })),
+    skipDuplicates: true,
+  });
+
+  console.log(`已绑定 ${users.length} 名超级管理员`);
+}
+
 async function main() {
-  // 先建角色、再建账号：后续做角色成员分配时会依赖角色已存在
+  // 先创建系统角色
   await seedSystemRoles();
 
-  // 初始管理员账号任何环境都要建，否则部署完没人能进后台
+  // 创建初始管理员账号
   await seedAccounts(seedAdminAccounts);
 
-  // 演示账号只在本地和测试环境创建
+  // 把原管理员绑定到超级管理员角色
+  await bindSuperAdminMembers();
+
+  // 生产环境跳过演示账号
   if (isProduction) {
     console.log("生产环境跳过演示账号初始化");
     return;

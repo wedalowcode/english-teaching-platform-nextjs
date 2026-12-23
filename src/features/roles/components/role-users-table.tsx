@@ -22,6 +22,8 @@ import { createRoleMemberColumns } from "./role-member-columns";
 import { AddRoleMembersDialog } from "./add-role-members-dialog";
 import { RemoveRoleMemberDialog } from "./remove-role-member-dialog";
 
+import { useCan } from "@/features/permissions/provider";
+
 import type { RoleMemberListParams } from "../schema";
 import type { RoleMemberListRow } from "../types";
 
@@ -66,6 +68,8 @@ export function RoleUsersTable({
 
   const updateUrl = useTableUrlState();
 
+  const can = useCan();
+
   // 点击查询
   function handleSearch() {
     updateUrl(
@@ -102,8 +106,10 @@ export function RoleUsersTable({
           setSelectedMember(member);
           setRemoveOpen(true);
         },
+
+        can,
       }),
-    [],
+    [can],
   );
 
   // 创建表格实例
@@ -172,10 +178,12 @@ export function RoleUsersTable({
         }
         toolbar={
           <div className="flex justify-end">
-            <Button onClick={() => setAddOpen(true)}>
-              <Plus />
-              添加成员
-            </Button>
+            {can("role:assign_users") && (
+              <Button onClick={() => setAddOpen(true)}>
+                <Plus />
+                添加成员
+              </Button>
+            )}
           </div>
         }
       />

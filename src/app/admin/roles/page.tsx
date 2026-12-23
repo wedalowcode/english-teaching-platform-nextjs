@@ -17,7 +17,7 @@ import {
   listRoles,
 } from "@/features/roles/service";
 
-import { requireAdmin } from "@/features/auth/session";
+import { requirePermission } from "@/features/permissions/access";
 
 import { redirect } from "next/navigation";
 
@@ -34,7 +34,7 @@ export default async function RolesPage({
   searchParams,
 }: RolesPageProps) {
   // 只有管理员可以访问角色管理
-  await requireAdmin();
+  await requirePermission("role:read");
 
   // 读取 URL 参数
   const rawParams = await searchParams;

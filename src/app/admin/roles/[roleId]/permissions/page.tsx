@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 
 import PageContainer from "@/components/common/PageContainer";
 
-import { requireAdmin } from "@/features/auth/session";
+import { requirePermission } from "@/features/permissions/access";
 
 import {
   getRolePermissionAssignment,
@@ -25,8 +25,8 @@ export const instant = false;
 export default async function RolePermissionsPage({
   params,
 }: RolePermissionsPageProps) {
-  // 只有管理员可以访问
-  await requireAdmin();
+  // 必须拥有分配权限权限才能访问
+  await requirePermission("role:assign_permission");
 
   // 获取角色 ID
   const { roleId } = await params;

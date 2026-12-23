@@ -39,6 +39,8 @@ import { PERMISSION_GROUPS } from "@/features/permissions/constants";
 
 import type { PermissionCode } from "@/features/permissions/constants";
 
+import { useCan } from "@/features/permissions/provider";
+
 import { saveRolePermissionsAction } from "../actions";
 
 // 页面组件参数
@@ -58,9 +60,13 @@ export function RolePermissionForm({
   initialPermissions,
 }: RolePermissionFormProps) {
   const router = useRouter();
+  const can = useCan();
 
   // 系统角色只读
   const readOnly = isSystem;
+
+  // 只有拥有分配权限权限的用户可以编辑
+  const editable = !readOnly && can("role:assign_permission");
 
   // 当前选择的权限
   const [selectedPermissions, setSelectedPermissions] = useState(
@@ -75,7 +81,7 @@ export function RolePermissionForm({
 
   // 判断当前选择是否与服务端初始数据不同
   const isDirty = useMemo(() => {
-    if (readOnly) {
+    if (!editable) {
       return false;
     }
 
@@ -83,14 +89,14 @@ export function RolePermissionForm({
     const initial = [...initialPermissions].sort();
 
     return current.join(",") !== initial.join(",");
-  }, [selectedPermissions, initialPermissions, readOnly]);
+  }, [selectedPermissions, initialPermissions, editable]);
 
   // 切换单个权限
   function handleTogglePermission(
     permission: PermissionCode,
     checked: boolean | "indeterminate",
   ) {
-    if (readOnly || saving) {
+    if (!editable || saving) {
       return;
     }
 
@@ -115,7 +121,7 @@ export function RolePermissionForm({
     }[],
     checked: boolean | "indeterminate",
   ) {
-    if (readOnly || saving) {
+    if (!editable || saving) {
       return;
     }
 
@@ -136,7 +142,7 @@ export function RolePermissionForm({
 
   // 保存权限
   async function handleSave() {
-    if (!isDirty || readOnly || saving) {
+    if (!isDirty || !editable || saving) {
       return;
     }
 
@@ -238,7 +244,7 @@ export function RolePermissionForm({
             返回角色列表
           </Button>
 
-          {!readOnly && (
+          {editable && (
             <>
               <Button
                 variant="outline"
@@ -305,7 +311,7 @@ export function RolePermissionForm({
                     <Checkbox
                       checked={allSelected}
                       indeterminate={partiallySelected}
-                      disabled={readOnly || saving}
+                      disabled={!editable || saving}
                       onCheckedChange={(checked) =>
                         handleToggleGroup(
                           group.permissions,
@@ -330,7 +336,7 @@ export function RolePermissionForm({
                         readOnly ||
                         selectedPermissions.has(permission.code)
                       }
-                      disabled={readOnly || saving}
+                      disabled={!editable || saving}
                       onCheckedChange={(checked) =>
                         handleTogglePermission(
                           permission.code,

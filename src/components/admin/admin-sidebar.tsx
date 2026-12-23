@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/sidebar";
 
 import { adminMenus } from "@/config/menu";
-
+import { useCan } from "@/features/permissions/provider";
 // 判断某个 href 是否匹配当前路径
 function isMatch(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -36,7 +36,7 @@ export default function AdminSidebar() {
 
   // 根据当前路由计算真正选中的菜单
   const activeHref = getActiveHref(pathname);
-
+  const can = useCan();
 
   return (
     <Sidebar>
@@ -48,31 +48,41 @@ export default function AdminSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        {adminMenus.map((group) => (
-          <SidebarGroup key={group.title}>
-            <SidebarGroupLabel>{group.title}</SidebarGroupLabel>
+        {adminMenus.map((group) => {
+          const visibleItems = group.items.filter(
+            (item) => !item.permission || can(item.permission),
+          );
 
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {group.items.map((item) => {
-                  const Icon = item.icon;
+          if (visibleItems.length === 0) {
+            return null;
+          }
 
-                  return (
-                    <SidebarMenuItem key={item.href}>
-                      <SidebarMenuButton
-                        isActive={item.href === activeHref}
-                        render={<Link href={item.href} />}
-                      >
-                        <Icon />
-                        <span>{item.title}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ))}
+          return (
+            <SidebarGroup key={group.title}>
+              <SidebarGroupLabel>{group.title}</SidebarGroupLabel>
+
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+
+                    return (
+                      <SidebarMenuItem key={item.href}>
+                        <SidebarMenuButton
+                          isActive={item.href === activeHref}
+                          render={<Link href={item.href} />}
+                        >
+                          <Icon />
+                          <span>{item.title}</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          );
+        })}
       </SidebarContent>
     </Sidebar>
   );

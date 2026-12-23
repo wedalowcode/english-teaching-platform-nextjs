@@ -13,7 +13,7 @@ import { roleMemberListParamsSchema } from "@/features/roles/schema";
 
 import { listRoleMembers } from "@/features/roles/service";
 
-import { requireAdmin } from "@/features/auth/session";
+import { requirePermission } from "@/features/permissions/access";
 
 // 页面参数
 type RoleUsersPageProps = {
@@ -31,8 +31,8 @@ export default async function RoleUsersPage({
   params,
   searchParams,
 }: RoleUsersPageProps) {
-  // 只有管理员可以访问
-  await requireAdmin();
+  // 必须拥有分配用户权限才能访问
+  await requirePermission("role:assign_users");
 
   // 读取路由参数和查询参数
   const { roleId } = await params;

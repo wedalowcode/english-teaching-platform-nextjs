@@ -9,9 +9,13 @@ import { formatDateTime } from "@/lib/format-date";
 
 import type { RoleMemberListRow } from "../types";
 
+import type { PermissionCode } from "@/features/permissions/constants";
+
 // 成员列表操作回调
 export type RoleMemberColumnActions = {
   onRemove: (member: RoleMemberListRow) => void;
+  // 判断当前用户是否拥有指定权限
+  can: (code: PermissionCode) => boolean;
 };
 
 // 创建成员列表列定义
@@ -66,19 +70,24 @@ export function createRoleMemberColumns(
         </span>
       ),
     },
-    {
-      id: "actions",
-      header: "操作",
-      cell: ({ row }) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-red-600"
-          onClick={() => actions.onRemove(row.original)}
-        >
-          移除
-        </Button>
-      ),
-    },
+    // 没有分配用户权限时，整个操作列都不显示
+    ...(actions.can("role:assign_users")
+      ? [
+          {
+            id: "actions",
+            header: "操作",
+            cell: ({ row }: { row: { original: RoleMemberListRow } }) => (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-red-600"
+                onClick={() => actions.onRemove(row.original)}
+              >
+                移除
+              </Button>
+            ),
+          },
+        ]
+      : []),
   ];
 }

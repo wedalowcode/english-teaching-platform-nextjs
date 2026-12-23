@@ -3,9 +3,16 @@ import "server-only";
 import { hashPassword } from "better-auth/crypto";
 
 import { prisma } from "@/lib/prisma";
-import { requireAdmin ,isAdmin,} from "@/features/auth/session";
+import {
+  assertPermission,
+  getAccess,
+  hasPermissionScope,
+  requirePermission,
+  SUPER_ADMIN,
+} from "@/features/permissions/access";
+import { assertNotLastActiveSuperAdmin } from "@/features/roles/service";
 
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { writeAuditLog } from "@/features/audit/service";
 
 import type { AuditActor } from "@/features/audit/types";
@@ -37,8 +44,8 @@ function getOrderBy(
 
 // 查询用户列表
 export async function listUsers(params: UserListParams) {
-  // 用户列表只允许管理员查询
-  await requireAdmin();
+  // 必须拥有查看用户权限
+  await requirePermission("user:read");
 
   const { page, pageSize, q, status, sort, order } = params;
 
@@ -129,19 +136,69 @@ export class EmailAlreadyUsedError extends Error {
     this.name = "EmailAlreadyUsedError";
   }
 }
-// 目标账号属于管理员白名单，禁止删除
-export class ProtectedAdminError extends Error {
+// 不能管理权限超出自身范围的用户
+export class ProtectedUserScopeError extends Error {
   constructor() {
-    super("不能删除管理员账号");
-    this.name = "ProtectedAdminError";
+    super("不能管理权限超出自身范围的用户");
+    this.name = "ProtectedUserScopeError";
   }
 }
 
-// 管理员白名单账号不允许通过普通用户管理操作禁用
-export class ProtectedAdminStatusError extends Error {
-  constructor() {
-    super("不能禁用管理员账号");
-    this.name = "ProtectedAdminStatusError";
+// 判断当前操作人是否可以管理目标用户
+async function assertCanManageUser(
+  tx: Prisma.TransactionClient,
+  userId: string,
+) {
+  const access = await getAccess();
+
+  if (access.isSuperAdmin) {
+    return;
+  }
+
+  const target = await tx.user.findUnique({
+    where: {
+      id: userId,
+    },
+    select: {
+      roles: {
+        select: {
+          role: {
+            select: {
+              code: true,
+              permissions: {
+                select: {
+                  permission: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!target) {
+    return;
+  }
+
+  // 目标账号拥有超级管理员角色，普通管理员不能管理
+  if (
+    target.roles.some(
+      (item) => item.role.code === SUPER_ADMIN,
+    )
+  ) {
+    throw new ProtectedUserScopeError();
+  }
+
+  const targetPermissions = target.roles.flatMap((item) =>
+    item.role.permissions.map(
+      (permission) => permission.permission,
+    ),
+  );
+
+  // 目标账号权限超出当前操作人范围
+  if (!hasPermissionScope(access.permissions, targetPermissions)) {
+    throw new ProtectedUserScopeError();
   }
 }
 // 判断是否是 Prisma 唯一约束冲突（P2002）
@@ -165,6 +222,9 @@ export async function createUser(
   values: CreateUserValues,
   actor: AuditActor
 ) {
+  // 必须拥有创建用户权限
+  await assertPermission("user:create");
+
   const { name, phone, email, password } = values;
 
   // 检查邮箱是否已经存在
@@ -237,55 +297,74 @@ export async function updateUser(
   values: UpdateUserValues,
   actor: AuditActor
 ) {
-  await prisma.$transaction(async (tx) => {
-    // 先读取修改前的数据，用于比对真正变化的字段
-    const before = await tx.user.findUniqueOrThrow({
-      where: {
-        id: userId,
-      },
-      select: {
-        name: true,
-        phone: true,
-        status: true,
-        email: true,
-      },
-    });
+  // 必须拥有修改用户权限
+  await assertPermission("user:update");
 
-    const after = {
-      name: values.name,
-      phone: values.phone || null,
-      status: values.status,
-    };
+  await prisma.$transaction(
+    async (tx) => {
+      // 先读取修改前的数据，用于比对真正变化的字段
+      const before = await tx.user.findUniqueOrThrow({
+        where: {
+          id: userId,
+        },
+        select: {
+          name: true,
+          phone: true,
+          status: true,
+          email: true,
+        },
+      });
 
-    // 只把真正变化的字段写进审计
-    const changed = (["name", "phone", "status"] as const).filter(
-      (key) => before[key] !== after[key],
-    );
+      // 不能管理权限超出自身范围的用户
+      await assertCanManageUser(tx, userId);
 
-    // 没有任何变化时直接返回，既不写库也不写审计
-    if (changed.length === 0) {
-      return;
-    }
+      const after = {
+        name: values.name,
+        phone: values.phone || null,
+        status: values.status,
+      };
 
-    await tx.user.update({
-      where: {
-        id: userId,
-      },
+      // 禁用账号时，不能禁用最后一名启用的超级管理员
+      if (
+        after.status !== "active" &&
+        before.status === "active"
+      ) {
+        await assertNotLastActiveSuperAdmin(tx, userId);
+      }
 
-      data: after,
-    });
+      // 只把真正变化的字段写进审计
+      const changed = (["name", "phone", "status"] as const).filter(
+        (key) => before[key] !== after[key],
+      );
 
-    // 统一走审计服务，由它补齐操作人快照、IP 和 User-Agent
-    await writeAuditLog(tx, actor, {
-      action: "user.update",
-      targetType: "user",
-      targetId: userId,
-      targetLabel: `${after.name} (${before.email})`,
-      details: {
-        changed,
-      },
-    });
-  });
+      // 没有任何变化时直接返回，既不写库也不写审计
+      if (changed.length === 0) {
+        return;
+      }
+
+      await tx.user.update({
+        where: {
+          id: userId,
+        },
+
+        data: after,
+      });
+
+      // 统一走审计服务，由它补齐操作人快照、IP 和 User-Agent
+      await writeAuditLog(tx, actor, {
+        action: "user.update",
+        targetType: "user",
+        targetId: userId,
+        targetLabel: `${after.name} (${before.email})`,
+        details: {
+          changed,
+        },
+      });
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    },
+  );
 }
 
 // 管理员重置用户密码
@@ -294,6 +373,9 @@ export async function resetUserPassword(
   password: string,
   actor: AuditActor
 ) {
+  // 必须拥有重置密码权限
+  await assertPermission("user:reset_password");
+
   // 明文只在内存里停留，落库前换成 Better Auth 的哈希
   const hashedPassword = await hashPassword(password);
 
@@ -305,6 +387,9 @@ export async function resetUserPassword(
         email: true,
       },
     });
+
+    // 不能管理权限超出自身范围的用户
+    await assertCanManageUser(tx, userId);
 
     // updateMany 没匹配到记录时不会报错，必须自己检查影响行数
     const account = await tx.account.updateMany({
@@ -344,35 +429,44 @@ export async function deleteUser(
   userId: string,
   actor: AuditActor
 ) {
-  await prisma.$transaction(async (tx) => {
-    // 删除之后就查不到这条数据了，必须先取快照
-    const user = await tx.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: {
-        name: true,
-        email: true,
-      },
-    });
+  // 必须拥有删除用户权限
+  await assertPermission("user:delete");
 
-    // 在事务内重新确认，避免读取后、删除前目标账号被改成管理员
-    if (isAdmin({ email: user.email })) {
-      throw new ProtectedAdminError();
-    }
+  await prisma.$transaction(
+    async (tx) => {
+      // 删除之后就查不到这条数据了，必须先取快照
+      const user = await tx.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: {
+          name: true,
+          email: true,
+        },
+      });
 
-    await tx.user.delete({
-      where: { id: userId },
-    });
+      // 不能管理权限超出自身范围的用户
+      await assertCanManageUser(tx, userId);
 
-    await writeAuditLog(tx, actor, {
-      action: "user.delete",
-      targetType: "user",
-      targetId: userId,
-      targetLabel: `${user.name} (${user.email})`,
-      details: {
-        operation: "physical_delete",
-      },
-    });
-  });
+      // 不能删除最后一名启用的超级管理员
+      await assertNotLastActiveSuperAdmin(tx, userId);
+
+      await tx.user.delete({
+        where: { id: userId },
+      });
+
+      await writeAuditLog(tx, actor, {
+        action: "user.delete",
+        targetType: "user",
+        targetId: userId,
+        targetLabel: `${user.name} (${user.email})`,
+        details: {
+          operation: "physical_delete",
+        },
+      });
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    },
+  );
 }
 
 // 管理员启用或禁用用户
@@ -381,66 +475,77 @@ export async function changeUserStatus(
   status: "active" | "disabled",
   actor: AuditActor
 ) {
-  await prisma.$transaction(async (tx) => {
-    // 查询目标用户当前状态
-    const user = await tx.user.findUniqueOrThrow({
-      where: {
-        id: userId,
-      },
-      select: {
-        name: true,
-        email: true,
-        status: true,
-      },
-    });
+  // 必须拥有修改账号状态权限
+  await assertPermission("user:change_status");
 
-    // 管理员白名单账号不能被禁用
-    if (status === "disabled" && isAdmin({ email: user.email })) {
-      throw new ProtectedAdminStatusError();
-    }
-
-    // 数据库中的空状态也按照禁用处理
-    const currentStatus =
-      user.status === "active" ? "active" : "disabled";
-
-    // 如果状态没有发生变化，不需要重复更新和记录审计
-    if (currentStatus === status) {
-      return;
-    }
-
-    // 更新用户状态
-    await tx.user.update({
-      where: {
-        id: userId,
-      },
-      data: {
-        status,
-      },
-    });
-
-    // 禁用账号时，删除该用户所有已有会话
-    if (status === "disabled") {
-      await tx.session.deleteMany({
+  await prisma.$transaction(
+    async (tx) => {
+      // 查询目标用户当前状态
+      const user = await tx.user.findUniqueOrThrow({
         where: {
-          userId,
+          id: userId,
+        },
+        select: {
+          name: true,
+          email: true,
+          status: true,
         },
       });
-    }
 
-    // 写入审计日志
-    await writeAuditLog(tx, actor, {
-      action:
-        status === "active"
-          ? "user.enable"
-          : "user.disable",
-      targetType: "user",
-      targetId: userId,
-      targetLabel: `${user.name} (${user.email})`,
-      details: {
-        from: currentStatus,
-        to: status,
-        sessionsRevoked: status === "disabled",
-      },
-    });
-  });
+      // 不能管理权限超出自身范围的用户
+      await assertCanManageUser(tx, userId);
+
+      // 禁用账号时，不能禁用最后一名启用的超级管理员
+      if (status !== "active") {
+        await assertNotLastActiveSuperAdmin(tx, userId);
+      }
+
+      // 数据库中的空状态也按照禁用处理
+      const currentStatus =
+        user.status === "active" ? "active" : "disabled";
+
+      // 如果状态没有发生变化，不需要重复更新和记录审计
+      if (currentStatus === status) {
+        return;
+      }
+
+      // 更新用户状态
+      await tx.user.update({
+        where: {
+          id: userId,
+        },
+        data: {
+          status,
+        },
+      });
+
+      // 禁用账号时，删除该用户所有已有会话
+      if (status === "disabled") {
+        await tx.session.deleteMany({
+          where: {
+            userId,
+          },
+        });
+      }
+
+      // 写入审计日志
+      await writeAuditLog(tx, actor, {
+        action:
+          status === "active"
+            ? "user.enable"
+            : "user.disable",
+        targetType: "user",
+        targetId: userId,
+        targetLabel: `${user.name} (${user.email})`,
+        details: {
+          from: currentStatus,
+          to: status,
+          sessionsRevoked: status === "disabled",
+        },
+      });
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    },
+  );
 }

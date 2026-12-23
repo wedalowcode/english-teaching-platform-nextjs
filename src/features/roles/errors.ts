@@ -33,15 +33,31 @@ export class RoleHasMembersError extends Error {
 // 非超管管理员不能维护超管角色成员
 export class ProtectedSuperAdminMembersError extends Error {
   constructor() {
-    super("只有超管管理员可以维护超管角色成员");
+    super("不能管理超级管理员角色的成员");
     this.name = "ProtectedSuperAdminMembersError";
   }
 }
 
-// 超管角色至少保留一名启用状态的成员
+// 不能管理权限超出自身范围的角色
+export class ProtectedRoleScopeError extends Error {
+  constructor() {
+    super("不能管理权限超出自身范围的角色");
+    this.name = "ProtectedRoleScopeError";
+  }
+}
+
+// 不能分配自己没有的权限
+export class CannotGrantPermissionError extends Error {
+  constructor() {
+    super("不能分配自己没有的权限");
+    this.name = "CannotGrantPermissionError";
+  }
+}
+
+// 不能移除、禁用或删除最后一名启用的超级管理员
 export class LastSuperAdminMemberError extends Error {
   constructor() {
-    super("超管角色至少需要保留一名启用状态的成员");
+    super("不能移除、禁用或删除最后一名启用的超级管理员");
     this.name = "LastSuperAdminMemberError";
   }
 }

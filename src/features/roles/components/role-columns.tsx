@@ -23,6 +23,8 @@ import type { RoleListRow } from "../types";
 import { getRoleTypeLabel } from "../constants";
 import { formatDateTime } from "@/lib/format-date";
 
+import type { PermissionCode } from "@/features/permissions/constants";
+
 // 操作列用到的回调
 export type RoleColumnActions = {
   onView: (role: RoleListRow) => void;
@@ -30,6 +32,8 @@ export type RoleColumnActions = {
   onDelete: (role: RoleListRow) => void;
   onAssignUsers: (role: RoleListRow) => void;
   onAssignPermissions: (role: RoleListRow) => void;
+  // 判断当前用户是否拥有指定权限
+  can: (code: PermissionCode) => boolean;
 };
 // 可排序的表头
 function SortableHeader({
@@ -135,63 +139,87 @@ export function createRoleColumns(
       cell: ({ row }) => {
         const role = row.original;
 
+        const canView = actions.can("role:read");
+        const canEdit = actions.can("role:update");
+        const canAssignUsers = actions.can("role:assign_users");
+        const canAssignPermissions = actions.can("role:assign_permission");
+        const canDelete = actions.can("role:delete");
+
+        // 下拉菜单里只要有一项可用就显示
+        const hasMoreActions =
+          canAssignUsers || canAssignPermissions || canDelete;
+
         return (
           <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => actions.onView(role)}
-            >
-              查看
-            </Button>
-
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={role.isSystem}
-              onClick={() => actions.onEdit(role)}
-            >
-              修改
-            </Button>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="更多操作"
-                  />
-                }
+            {canView && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => actions.onView(role)}
               >
-                <MoreHorizontal />
-              </DropdownMenuTrigger>
+                查看
+              </Button>
+            )}
 
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onClick={() => actions.onAssignUsers(role)}
+            {canEdit && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={role.isSystem}
+                onClick={() => actions.onEdit(role)}
+              >
+                修改
+              </Button>
+            )}
+
+            {hasMoreActions && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="更多操作"
+                    />
+                  }
                 >
-                  分配用户
-                </DropdownMenuItem>
+                  <MoreHorizontal />
+                </DropdownMenuTrigger>
 
-                <DropdownMenuItem
-                  disabled={role.isSystem}
-                  onClick={() => actions.onAssignPermissions(role)}
-                >
-                  分配权限
-                </DropdownMenuItem>
+                <DropdownMenuContent align="end">
+                  {canAssignUsers && (
+                    <DropdownMenuItem
+                      onClick={() => actions.onAssignUsers(role)}
+                    >
+                      分配用户
+                    </DropdownMenuItem>
+                  )}
 
-                <DropdownMenuSeparator />
+                  {canAssignPermissions && (
+                    <DropdownMenuItem
+                      disabled={role.isSystem}
+                      onClick={() => actions.onAssignPermissions(role)}
+                    >
+                      分配权限
+                    </DropdownMenuItem>
+                  )}
 
-                <DropdownMenuItem
-                  variant="destructive"
-                  disabled={role.isSystem}
-                  onClick={() => actions.onDelete(role)}
-                >
-                  删除
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  {(canAssignUsers || canAssignPermissions) && canDelete && (
+                    <DropdownMenuSeparator />
+                  )}
+
+                  {canDelete && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={role.isSystem}
+                      onClick={() => actions.onDelete(role)}
+                    >
+                      删除
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         );
       },

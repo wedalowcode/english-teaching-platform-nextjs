@@ -1,9 +1,15 @@
 import "server-only";
 
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/features/auth/session";
+import {
+  assertPermission,
+  getAccess,
+  hasPermissionScope,
+  requirePermission,
+  SUPER_ADMIN,
+} from "@/features/permissions/access";
 
 import type {
   CreateRoleValues,
@@ -16,7 +22,6 @@ import type { RoleListRow, RoleMemberListRow, RoleSelectableUserRow, RolePermiss
 import type { AuditActor } from "@/features/audit/types";
 import { writeAuditLog } from "@/features/audit/service";
 import { prismaCode } from "@/lib/prisma-error";
-import { isAdmin } from "@/features/auth/session";
 import {
   isPermissionCode,
   PERMISSION_CODES,
@@ -47,18 +52,58 @@ function getOrderBy(
   }
 }
 
-// 判断当前操作人是否有权维护超管角色成员
-function assertCanManageSuperAdminMembers(
-  roleCode: string,
-  actor: AuditActor,
+// 禁止移除、禁用或删除最后一名启用的超级管理员
+export async function assertNotLastActiveSuperAdmin(
+  tx: Prisma.TransactionClient,
+  userId: string,
 ) {
-  if (roleCode === "super_admin" && !isAdmin(actor)) {
-    throw new ProtectedSuperAdminMembersError();
+  const membership = await tx.userRole.findFirst({
+    where: {
+      userId,
+      role: {
+        code: SUPER_ADMIN,
+      },
+    },
+    select: {
+      user: {
+        select: {
+          status: true,
+        },
+      },
+    },
+  });
+
+  if (!membership) {
+    return;
+  }
+
+  // 目标账号本身不是启用状态，不会减少启用的超管数量
+  if (membership.user.status !== "active") {
+    return;
+  }
+
+  const activeCount = await tx.userRole.count({
+    where: {
+      role: {
+        code: SUPER_ADMIN,
+      },
+      user: {
+        is: {
+          status: "active",
+        },
+      },
+    },
+  });
+
+  if (activeCount <= 1) {
+    throw new LastSuperAdminMemberError();
   }
 }
 import {
+  CannotGrantPermissionError,
   DisabledUserCannotBeMemberError,
   LastSuperAdminMemberError,
+  ProtectedRoleScopeError,
   ProtectedSuperAdminMembersError,
   ProtectedSystemRoleDeleteError,
   ProtectedSystemRoleError,
@@ -69,8 +114,8 @@ import {
 } from "./errors";
 // 查询角色列表
 export async function listRoles(params: RoleListParams) {
-  // 只有管理员可以查询角色列表
-  await requireAdmin();
+  // 必须拥有查看角色权限
+  await requirePermission("role:read");
 
   const { page, pageSize, q, sort, order } = params;
 
@@ -137,6 +182,9 @@ export async function listRoles(params: RoleListParams) {
 
 // 创建角色
 export async function createRole(values: CreateRoleValues, actor: AuditActor) {
+  // 必须拥有创建角色权限
+  await assertPermission("role:create");
+
   const { name, code, description } = values;
 
   // 角色数据和审计日志必须同时成功
@@ -180,6 +228,9 @@ export async function updateRole(
   values: UpdateRoleValues,
   actor: AuditActor,
 ) {
+  // 必须拥有修改角色权限
+  await assertPermission("role:update");
+
   const { name, description } = values;
 
   // 角色更新和审计日志必须同时成功
@@ -249,6 +300,9 @@ export async function updateRole(
 
 // 删除角色
 export async function deleteRole(roleId: string, actor: AuditActor) {
+  // 必须拥有删除角色权限
+  await assertPermission("role:delete");
+
   return prisma.$transaction(async (tx) => {
     // 删除之前先读取角色信息，作为审计快照
     const role = await tx.role.findUniqueOrThrow({
@@ -311,8 +365,8 @@ export async function listRoleMembers(
   roleId: string,
   params: RoleMemberListParams,
 ) {
-  // 只有管理员可以查询角色成员
-  await requireAdmin();
+  // 必须拥有分配用户权限
+  await requirePermission("role:assign_users");
 
   const { page, pageSize, q } = params;
 
@@ -423,8 +477,8 @@ export async function listSelectableUsers(
   roleId: string,
   params: RoleMemberListParams,
 ) {
-  // 只有管理员可以查询候选用户
-  await requireAdmin();
+  // 必须拥有分配用户权限
+  await requirePermission("role:assign_users");
 
   const { page, pageSize, q } = params;
 
@@ -515,10 +569,14 @@ export async function listSelectableUsers(
 export async function addRoleMembers(
   roleId: string,
   userIds: string[],
-  actor: AuditActor,
 ) {
+  // 必须拥有分配用户权限
+  await assertPermission("role:assign_users");
+
+  const access = await getAccess();
+
   return prisma.$transaction(async (tx) => {
-    // 读取角色，确认存在并拿到角色编码
+    // 读取角色，确认存在并拿到角色权限
     const role = await tx.role.findUniqueOrThrow({
       where: {
         id: roleId,
@@ -526,11 +584,29 @@ export async function addRoleMembers(
       select: {
         id: true,
         code: true,
+        permissions: {
+          select: {
+            permission: true,
+          },
+        },
       },
     });
 
     // 超管角色只能由超管管理员维护成员
-    assertCanManageSuperAdminMembers(role.code, actor);
+    if (role.code === SUPER_ADMIN && !access.isSuperAdmin) {
+      throw new ProtectedSuperAdminMembersError();
+    }
+
+    // 普通用户不能管理权限超出自身范围的角色
+    if (
+      !access.isSuperAdmin &&
+      !hasPermissionScope(
+        access.permissions,
+        role.permissions.map((item) => item.permission),
+      )
+    ) {
+      throw new ProtectedRoleScopeError();
+    }
 
     // 去重，避免同一个用户被重复提交
     const uniqueUserIds = [...new Set(userIds)];
@@ -593,83 +669,73 @@ export async function addRoleMembers(
 export async function removeRoleMember(
   roleId: string,
   userId: string,
-  actor: AuditActor,
 ) {
-  return prisma.$transaction(async (tx) => {
-    // 读取角色，确认存在并拿到角色编码
-    const role = await tx.role.findUniqueOrThrow({
-      where: {
-        id: roleId,
-      },
-      select: {
-        id: true,
-        code: true,
-      },
-    });
+  // 必须拥有分配用户权限
+  await assertPermission("role:assign_users");
 
-    // 超管角色只能由超管管理员维护成员
-    assertCanManageSuperAdminMembers(role.code, actor);
+  const access = await getAccess();
 
-    // 超管角色必须至少保留一名启用状态的成员
-    if (role.code === "super_admin") {
-      const member = await tx.userRole.findUnique({
+  return prisma.$transaction(
+    async (tx) => {
+      // 读取角色，确认存在并拿到角色权限
+      const role = await tx.role.findUniqueOrThrow({
         where: {
-          userId_roleId: {
-            userId,
-            roleId,
-          },
+          id: roleId,
         },
         select: {
-          user: {
+          id: true,
+          code: true,
+          permissions: {
             select: {
-              status: true,
+              permission: true,
             },
           },
         },
       });
 
-      // 关联不存在，按未移除处理
-      if (!member) {
-        return false;
+      // 超管角色只能由超管管理员维护成员
+      if (role.code === SUPER_ADMIN && !access.isSuperAdmin) {
+        throw new ProtectedSuperAdminMembersError();
       }
 
-      // 只有移除启用状态的成员，才会减少启用成员数量
-      if (member.user.status === "active") {
-        const activeMemberCount = await tx.userRole.count({
-          where: {
-            roleId,
-            user: {
-              is: {
-                status: "active",
-              },
-            },
-          },
-        });
-
-        if (activeMemberCount <= 1) {
-          throw new LastSuperAdminMemberError();
-        }
+      // 普通用户不能管理权限超出自身范围的角色
+      if (
+        !access.isSuperAdmin &&
+        !hasPermissionScope(
+          access.permissions,
+          role.permissions.map((item) => item.permission),
+        )
+      ) {
+        throw new ProtectedRoleScopeError();
       }
-    }
 
-    // 删除关联记录，返回是否真的删除了数据
-    const result = await tx.userRole.deleteMany({
-      where: {
-        userId,
-        roleId,
-      },
-    });
+      // 超管角色不能移除最后一名启用的成员
+      if (role.code === SUPER_ADMIN) {
+        await assertNotLastActiveSuperAdmin(tx, userId);
+      }
 
-    return result.count > 0;
-  });
+      // 删除关联记录，返回是否真的删除了数据
+      const result = await tx.userRole.deleteMany({
+        where: {
+          userId,
+          roleId,
+        },
+      });
+
+      return result.count > 0;
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    },
+  );
 }
 
 // 查询角色当前权限
 export async function getRolePermissionAssignment(
   roleId: string,
 ): Promise<RolePermissionAssignment | null> {
-  // 只有管理员可以查看角色权限
-  await requireAdmin();
+  // 必须拥有分配权限权限
+  await requirePermission("role:assign_permission");
 
   const role = await prisma.role.findUnique({
     where: {
@@ -718,7 +784,9 @@ export async function saveRolePermissions(
   actor: AuditActor,
 ) {
   // Service 层再次保护
-  await requireAdmin();
+  await assertPermission("role:assign_permission");
+
+  const access = await getAccess();
 
   // 再次验证权限清单，避免其他调用方绕过 Action
   const invalidCodes = [
@@ -756,6 +824,27 @@ export async function saveRolePermissions(
     // 系统角色不允许修改权限
     if (role.isSystem) {
       throw new ProtectedSystemRolePermissionError();
+    }
+
+    // 普通用户不能修改权限超出自身范围的角色
+    if (
+      !access.isSuperAdmin &&
+      !hasPermissionScope(
+        access.permissions,
+        role.permissions.map((item) => item.permission),
+      )
+    ) {
+      throw new ProtectedRoleScopeError();
+    }
+
+    // 普通用户不能授予自己没有的权限
+    if (
+      !access.isSuperAdmin &&
+      !values.add.every((code) =>
+        access.permissions.includes(code),
+      )
+    ) {
+      throw new CannotGrantPermissionError();
     }
 
     // 当前数据库中实际有效的权限集合

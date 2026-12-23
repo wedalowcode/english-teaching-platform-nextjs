@@ -30,6 +30,8 @@ import { RoleViewDrawer } from "./role-view-drawer";
 import { DeleteRoleDialog } from "./delete-role-dialog";
 
 import { useRouter } from "next/navigation";
+
+import { useCan } from "@/features/permissions/provider";
 // TanStack Table v9 显式启用分页和排序特性
 const features = tableFeatures({
   rowPaginationFeature,
@@ -57,6 +59,7 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
   // URL 参数变化时同步搜索框
   const [lastQuery, setLastQuery] = useState(params.q);
   const router = useRouter();
+  const can = useCan();
   if (lastQuery !== params.q) {
     setLastQuery(params.q);
     setSearch(params.q);
@@ -130,8 +133,10 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
         onAssignPermissions: (role) => {
           router.push(`/admin/roles/${role.id}/permissions`);
         },
+
+        can,
       }),
-    [router],
+    [router, can],
   );
 
   // 创建表格实例
@@ -220,10 +225,12 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
         emptyMessage="没有找到符合条件的角色"
         toolbar={
           <div className="flex justify-end">
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus />
-              新增角色
-            </Button>
+            {can("role:create") && (
+              <Button onClick={() => setCreateOpen(true)}>
+                <Plus />
+                新增角色
+              </Button>
+            )}
           </div>
         }
       />

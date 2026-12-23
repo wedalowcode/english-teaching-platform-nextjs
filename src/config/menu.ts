@@ -8,11 +8,12 @@ import {
   GraduationCap,
   BookOpen,
 } from "lucide-react";
-
+import type { PermissionCode } from "@/features/permissions/constants";
 export type MenuItem = {
   title: string;
   href: string;
   icon: LucideIcon;
+  permission?: PermissionCode;
 };
 
 export type MenuGroup = {
@@ -38,11 +39,13 @@ export const adminMenus: MenuGroup[] = [
         title: "用户管理",
         href: "/admin/users",
         icon: Users,
+        permission: "user:read",
       },
       {
         title: "角色管理",
         href: "/admin/roles",
         icon: Shield,
+        permission: "role:read",
       },
     ],
   },
