@@ -7,6 +7,7 @@ import {
   UserRound,
   GraduationCap,
   BookOpen,
+  ScrollText,
 } from "lucide-react";
 import type { PermissionCode } from "@/features/permissions/constants";
 export type MenuItem = {
@@ -46,6 +47,12 @@ export const adminMenus: MenuGroup[] = [
         href: "/admin/roles",
         icon: Shield,
         permission: "role:read",
+      },
+      {
+        title: "审计日志",
+        href: "/admin/audit-logs",
+        icon: ScrollText,
+        permission: "audit:read",
       },
     ],
   },

@@ -577,7 +577,11 @@ export async function listSelectableUsers(
 }
 
 // 批量添加角色成员
-export async function addRoleMembers(roleId: string, userIds: string[]) {
+export async function addRoleMembers(
+  roleId: string,
+  userIds: string[],
+  actor: AuditActor,
+) {
   // 必须拥有分配用户权限
   await assertPermission("role:assign_users");
 
@@ -591,6 +595,7 @@ export async function addRoleMembers(roleId: string, userIds: string[]) {
       },
       select: {
         id: true,
+        name: true,
         code: true,
         permissions: {
           select: {
@@ -669,12 +674,31 @@ export async function addRoleMembers(roleId: string, userIds: string[]) {
       skipDuplicates: true,
     });
 
+    // 写入添加成员审计日志
+    if (result.count > 0) {
+      await writeAuditLog(tx, actor, {
+        action: "role.member.add",
+        targetType: "role",
+        targetId: role.id,
+        targetLabel: `${role.name} (${role.code})`,
+        details: {
+          operation: "add_role_members",
+          addedCount: result.count,
+          userIds: data.map((item) => item.userId),
+        },
+      });
+    }
+
     return result.count;
   });
 }
 
 // 移除单个角色成员
-export async function removeRoleMember(roleId: string, userId: string) {
+export async function removeRoleMember(
+  roleId: string,
+  userId: string,
+  actor: AuditActor,
+) {
   // 必须拥有分配用户权限
   await assertPermission("role:assign_users");
 
@@ -689,6 +713,7 @@ export async function removeRoleMember(roleId: string, userId: string) {
         },
         select: {
           id: true,
+          name: true,
           code: true,
           permissions: {
             select: {
@@ -726,6 +751,20 @@ export async function removeRoleMember(roleId: string, userId: string) {
           roleId,
         },
       });
+
+      // 写入移除成员审计日志
+      if (result.count > 0) {
+        await writeAuditLog(tx, actor, {
+          action: "role.member.remove",
+          targetType: "role",
+          targetId: role.id,
+          targetLabel: `${role.name} (${role.code})`,
+          details: {
+            operation: "remove_role_member",
+            userId,
+          },
+        });
+      }
 
       return result.count > 0;
     },

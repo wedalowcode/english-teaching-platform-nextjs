@@ -276,7 +276,7 @@ export async function addRoleMembersAction(
   input: unknown,
 ): Promise<ActionResult<number>> {
   // 验证当前用户是否登录
-  await requireUser();
+  const currentUser = await requireUser();
 
   // 必须有分配用户权限
   if (!(await can("role:assign_users"))) {
@@ -298,8 +298,15 @@ export async function addRoleMembersAction(
   }
 
   try {
+    // 获取审计操作人信息
+    const actor = await getAuditActor(currentUser);
+
     // 调用 Service 添加成员
-    const added = await addRoleMembers(roleId, parsed.data.userIds);
+    const added = await addRoleMembers(
+      roleId,
+      parsed.data.userIds,
+      actor,
+    );
 
     return {
       success: true,
@@ -367,7 +374,7 @@ export async function removeRoleMemberAction(
   userId: string,
 ): Promise<ActionResult<boolean>> {
   // 验证当前用户是否登录
-  await requireUser();
+  const currentUser = await requireUser();
 
   // 必须有分配用户权限
   if (!(await can("role:assign_users"))) {
@@ -378,8 +385,11 @@ export async function removeRoleMemberAction(
   }
 
   try {
+    // 获取审计操作人信息
+    const actor = await getAuditActor(currentUser);
+
     // 调用 Service 移除成员
-    const removed = await removeRoleMember(roleId, userId);
+    const removed = await removeRoleMember(roleId, userId, actor);
 
     return {
       success: true,

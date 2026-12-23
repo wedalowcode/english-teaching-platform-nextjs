@@ -58,6 +58,15 @@ export const PERMISSION_GROUPS = [
       },
     ],
   },
+  {
+    label: "审计日志",
+    permissions: [
+      {
+        code: "audit:read",
+        label: "查看审计日志",
+      },
+    ],
+  },
 ] as const;
 
 // 从权限清单推导权限编码类型

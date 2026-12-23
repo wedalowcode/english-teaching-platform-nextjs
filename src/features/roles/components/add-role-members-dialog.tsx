@@ -61,6 +61,24 @@ export function AddRoleMembersDialog({
   // 提交状态
   const [submitting, setSubmitting] = useState(false);
 
+  // 记录上一次的打开状态，用于在打开时重置表单
+  const [wasOpen, setWasOpen] = useState(open);
+
+  // 每次重新打开都恢复到初始状态
+  if (wasOpen !== open) {
+    setWasOpen(open);
+
+    if (open) {
+      setSearch("");
+      setQuery("");
+      setPage(1);
+      setRows([]);
+      setTotal(0);
+      setLoading(true);
+      setSelected({});
+    }
+  }
+
   const router = useRouter();
 
   const selectedCount = Object.keys(selected).length;
@@ -112,14 +130,6 @@ export function AddRoleMembersDialog({
     if (submitting) return;
 
     onOpenChange(next);
-
-    // 每次重新打开都恢复到初始状态
-    if (next) {
-      setSearch("");
-      setQuery("");
-      setPage(1);
-      setSelected({});
-    }
   }
 
   // 切换单个用户的选中状态

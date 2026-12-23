@@ -8,6 +8,8 @@ export type AuditAction =
   | "role.create"
   | "role.update"
   | "role.delete"
+  | "role.member.add"
+  | "role.member.remove"
   | "role.permission.update"
   | "role.data_scope.update";
 
@@ -22,4 +24,23 @@ export type AuditActor = {
   email: string;
   ip?: string;
   userAgent?: string;
+};
+
+// 审计日志列表行
+export type AuditLogListRow = {
+  id: string;
+  createdAt: Date;
+
+  actorId: string;
+  actorName: string;
+  actorEmail: string;
+
+  action: AuditAction;
+  outcome: AuditOutcome;
+
+  targetType: string;
+  targetId: string;
+  targetLabel: string | null;
+
+  ip: string | null;
 };
