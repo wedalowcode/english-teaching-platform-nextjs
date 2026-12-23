@@ -176,6 +176,9 @@ model Role {
 
   users UserRole[]
 
+  // 角色拥有的权限
+  permissions RolePermission[]
+
   @@map("roles")
 }
 
@@ -201,4 +204,27 @@ model UserRole {
   // 按角色查询成员时使用
   @@index([roleId])
   @@map("user_roles")
+}
+
+// 角色权限关联模型
+model RolePermission {
+  // 角色 ID
+  roleId String @map("role_id")
+
+  // 权限编码
+  permission String @db.VarChar(100)
+
+  // 分配时间
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // 关联角色，删除角色时清理权限关联
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  // 同一个角色不能重复分配同一个权限
+  @@id([roleId, permission])
+
+  // 按权限编码查询角色
+  @@index([permission])
+
+  @@map("role_permissions")
 }

@@ -9,13 +9,20 @@ import type {
   CreateRoleValues,
   RoleListParams,
   RoleMemberListParams,
+  SaveRolePermissionsValues,
   UpdateRoleValues,
 } from "./schema";
-import type { RoleListRow, RoleMemberListRow, RoleSelectableUserRow } from "./types";
+import type { RoleListRow, RoleMemberListRow, RoleSelectableUserRow, RolePermissionAssignment } from "./types";
 import type { AuditActor } from "@/features/audit/types";
 import { writeAuditLog } from "@/features/audit/service";
 import { prismaCode } from "@/lib/prisma-error";
 import { isAdmin } from "@/features/auth/session";
+import {
+  isPermissionCode,
+  PERMISSION_CODES,
+} from "@/features/permissions/constants";
+
+import type { PermissionCode } from "@/features/permissions/constants";
 // 排序字段映射
 function getOrderBy(
   sort: RoleListParams["sort"],
@@ -49,60 +56,17 @@ function assertCanManageSuperAdminMembers(
     throw new ProtectedSuperAdminMembersError();
   }
 }
-// 角色编码已经存在
-export class RoleCodeAlreadyExistsError extends Error {
-  constructor() {
-    super("角色编码已经存在");
-    this.name = "RoleCodeAlreadyExistsError";
-  }
-}
-
-// 系统角色不允许修改
-export class ProtectedSystemRoleError extends Error {
-  constructor() {
-    super("系统角色不允许修改");
-    this.name = "ProtectedSystemRoleError";
-  }
-}
-
-// 系统角色不允许删除
-export class ProtectedSystemRoleDeleteError extends Error {
-  constructor() {
-    super("系统角色不允许删除");
-    this.name = "ProtectedSystemRoleDeleteError";
-  }
-}
-
-// 角色存在关联成员，不允许删除
-export class RoleHasMembersError extends Error {
-  constructor() {
-    super("该角色存在关联数据，无法删除");
-    this.name = "RoleHasMembersError";
-  }
-}
-// 非超管管理员不能维护超管角色成员
-export class ProtectedSuperAdminMembersError extends Error {
-  constructor() {
-    super("只有超管管理员可以维护超管角色成员");
-    this.name = "ProtectedSuperAdminMembersError";
-  }
-}
-
-// 超管角色至少保留一名启用状态的成员
-export class LastSuperAdminMemberError extends Error {
-  constructor() {
-    super("超管角色至少需要保留一名启用状态的成员");
-    this.name = "LastSuperAdminMemberError";
-  }
-}
-
-// 只能添加启用状态的用户
-export class DisabledUserCannotBeMemberError extends Error {
-  constructor() {
-    super("已禁用的用户不能加入角色");
-    this.name = "DisabledUserCannotBeMemberError";
-  }
-}
+import {
+  DisabledUserCannotBeMemberError,
+  LastSuperAdminMemberError,
+  ProtectedSuperAdminMembersError,
+  ProtectedSystemRoleDeleteError,
+  ProtectedSystemRoleError,
+  ProtectedSystemRolePermissionError,
+  RoleCodeAlreadyExistsError,
+  RoleHasMembersError,
+  RoleNotFoundError,
+} from "./errors";
 // 查询角色列表
 export async function listRoles(params: RoleListParams) {
   // 只有管理员可以查询角色列表
@@ -697,5 +661,170 @@ export async function removeRoleMember(
     });
 
     return result.count > 0;
+  });
+}
+
+// 查询角色当前权限
+export async function getRolePermissionAssignment(
+  roleId: string,
+): Promise<RolePermissionAssignment | null> {
+  // 只有管理员可以查看角色权限
+  await requireAdmin();
+
+  const role = await prisma.role.findUnique({
+    where: {
+      id: roleId,
+    },
+    select: {
+      id: true,
+      name: true,
+      code: true,
+      isSystem: true,
+      permissions: {
+        select: {
+          permission: true,
+        },
+      },
+    },
+  });
+
+  if (!role) {
+    return null;
+  }
+
+  // 超管角色默认拥有全部权限，不需要维护数据库关联记录
+  // 注意：不能用 isSystem 判断，它只表示「内置角色不允许改删」
+  const isSuperAdmin = role.code === "super_admin";
+
+  const permissions: PermissionCode[] = isSuperAdmin
+    ? [...PERMISSION_CODES]
+    : role.permissions
+        .map((item) => item.permission)
+        .filter(isPermissionCode);
+
+  return {
+    id: role.id,
+    name: role.name,
+    code: role.code,
+    isSystem: role.isSystem,
+    permissions,
+  };
+}
+
+// 保存角色权限
+export async function saveRolePermissions(
+  roleId: string,
+  values: SaveRolePermissionsValues,
+  actor: AuditActor,
+) {
+  // Service 层再次保护
+  await requireAdmin();
+
+  // 再次验证权限清单，避免其他调用方绕过 Action
+  const invalidCodes = [
+    ...values.add,
+    ...values.remove,
+  ].filter((code) => !isPermissionCode(code));
+
+  if (invalidCodes.length > 0) {
+    throw new Error("存在无效的权限编码");
+  }
+
+  return prisma.$transaction(async (tx) => {
+    // 查询角色和当前权限
+    const role = await tx.role.findUnique({
+      where: {
+        id: roleId,
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        isSystem: true,
+        permissions: {
+          select: {
+            permission: true,
+          },
+        },
+      },
+    });
+
+    if (!role) {
+      throw new RoleNotFoundError();
+    }
+
+    // 系统角色不允许修改权限
+    if (role.isSystem) {
+      throw new ProtectedSystemRolePermissionError();
+    }
+
+    // 当前数据库中实际有效的权限集合
+    const currentPermissions = new Set(
+      role.permissions
+        .map((item) => item.permission)
+        .filter(isPermissionCode),
+    );
+
+    // 计算真正需要新增的权限
+    const addedPermissions = values.add.filter(
+      (code) => !currentPermissions.has(code),
+    );
+
+    // 计算真正需要移除的权限
+    const removedPermissions = values.remove.filter(
+      (code) => currentPermissions.has(code),
+    );
+
+    // 没有实际变化，不写数据库，也不记录审计
+    if (
+      addedPermissions.length === 0 &&
+      removedPermissions.length === 0
+    ) {
+      return {
+        added: 0,
+        removed: 0,
+      };
+    }
+
+    // 新增权限关联
+    if (addedPermissions.length > 0) {
+      await tx.rolePermission.createMany({
+        data: addedPermissions.map((permission) => ({
+          roleId,
+          permission,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    // 删除权限关联
+    if (removedPermissions.length > 0) {
+      await tx.rolePermission.deleteMany({
+        where: {
+          roleId,
+          permission: {
+            in: removedPermissions,
+          },
+        },
+      });
+    }
+
+    // 写入权限变更审计
+    await writeAuditLog(tx, actor, {
+      action: "role.permission.update",
+      targetType: "role",
+      targetId: role.id,
+      targetLabel: `${role.name} (${role.code})`,
+      details: {
+        operation: "update_role_permissions",
+        added: addedPermissions,
+        removed: removedPermissions,
+      },
+    });
+
+    return {
+      added: addedPermissions.length,
+      removed: removedPermissions.length,
+    };
   });
 }

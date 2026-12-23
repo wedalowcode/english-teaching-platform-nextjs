@@ -14,20 +14,27 @@ import {
   addRoleMembers,
   removeRoleMember,
   listSelectableUsers,
+  saveRolePermissions,
+} from "./service";
+
+import {
   RoleCodeAlreadyExistsError,
   ProtectedSystemRoleError,
   ProtectedSystemRoleDeleteError,
   RoleHasMembersError,
+  ProtectedSystemRolePermissionError,
+  RoleNotFoundError,
   ProtectedSuperAdminMembersError,
   LastSuperAdminMemberError,
   DisabledUserCannotBeMemberError,
-} from "./service";
+} from "./errors";
 
 import {
   addRoleMembersSchema,
   createRoleSchema,
   roleMemberListParamsSchema,
   updateRoleSchema,
+  saveRolePermissionsSchema,
 } from "./schema";
 
 import type { RoleSelectableUsersResult } from "./types";
@@ -414,4 +421,77 @@ export async function listSelectableUsersAction(
     success: true,
     data: result,
   };
+}
+
+// 管理员保存角色权限
+export async function saveRolePermissionsAction(
+  roleId: string,
+  input: unknown,
+): Promise<ActionResult> {
+  // 验证当前用户是否登录
+  const currentUser = await requireUser();
+
+  // 只有管理员白名单中的用户可以分配权限
+  if (!isAdmin(currentUser)) {
+    return {
+      success: false,
+      message: "无权执行此操作",
+    };
+  }
+
+  // 服务端校验提交的数据
+  const parsed = saveRolePermissionsSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: "提交的数据不正确",
+      fieldErrors: getFieldErrors(parsed.error),
+    };
+  }
+
+  try {
+    // 获取审计操作人
+    const actor = await getAuditActor(currentUser);
+
+    // 调用 Service 保存权限
+    const result = await saveRolePermissions(
+      roleId,
+      parsed.data,
+      actor,
+    );
+
+    return {
+      success: true,
+      message: `权限保存成功，新增 ${result.added} 项，移除 ${result.removed} 项`,
+    };
+  } catch (error) {
+    // 系统角色不允许修改权限
+    if (error instanceof ProtectedSystemRolePermissionError) {
+      return {
+        success: false,
+        message: "系统角色不允许修改权限",
+      };
+    }
+
+    // 角色不存在
+    if (error instanceof RoleNotFoundError) {
+      return {
+        success: false,
+        message: "角色不存在或已经被删除",
+      };
+    }
+
+    const code = prismaCode(error);
+
+    console.error("saveRolePermissionsAction failed", {
+      roleId,
+      code,
+    });
+
+    return {
+      success: false,
+      message: "保存权限失败，请稍后重试",
+    };
+  }
 }

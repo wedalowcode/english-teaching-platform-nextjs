@@ -1,5 +1,5 @@
 import type { UserStatus } from "@/features/users/constants";
-
+import type { PermissionCode } from "@/features/permissions/constants";
 // 角色列表数据类型
 export type RoleListRow = {
   id: string;
@@ -37,4 +37,13 @@ export type RoleSelectableUsersResult = {
   page: number;
   pageSize: number;
   pageCount: number;
+};
+
+// 角色权限分配数据
+export type RolePermissionAssignment = {
+  id: string;
+  name: string;
+  code: string;
+  isSystem: boolean;
+  permissions: PermissionCode[];
 };

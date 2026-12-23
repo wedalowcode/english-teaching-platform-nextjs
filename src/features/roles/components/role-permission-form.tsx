@@ -1,0 +1,383 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@/components/ui/alert";
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+
+import { PERMISSION_GROUPS } from "@/features/permissions/constants";
+
+import type { PermissionCode } from "@/features/permissions/constants";
+
+import { saveRolePermissionsAction } from "../actions";
+
+// 页面组件参数
+type RolePermissionFormProps = {
+  roleId: string;
+  roleName: string;
+  roleCode: string;
+  isSystem: boolean;
+  initialPermissions: PermissionCode[];
+};
+
+export function RolePermissionForm({
+  roleId,
+  roleName,
+  roleCode,
+  isSystem,
+  initialPermissions,
+}: RolePermissionFormProps) {
+  const router = useRouter();
+
+  // 系统角色只读
+  const readOnly = isSystem;
+
+  // 当前选择的权限
+  const [selectedPermissions, setSelectedPermissions] = useState(
+    () => new Set<PermissionCode>(initialPermissions),
+  );
+
+  // 保存状态
+  const [saving, setSaving] = useState(false);
+
+  // 离开确认弹窗
+  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+
+  // 判断当前选择是否与服务端初始数据不同
+  const isDirty = useMemo(() => {
+    if (readOnly) {
+      return false;
+    }
+
+    const current = [...selectedPermissions].sort();
+    const initial = [...initialPermissions].sort();
+
+    return current.join(",") !== initial.join(",");
+  }, [selectedPermissions, initialPermissions, readOnly]);
+
+  // 切换单个权限
+  function handleTogglePermission(
+    permission: PermissionCode,
+    checked: boolean | "indeterminate",
+  ) {
+    if (readOnly || saving) {
+      return;
+    }
+
+    setSelectedPermissions((current) => {
+      const next = new Set(current);
+
+      if (checked === true) {
+        next.add(permission);
+      } else {
+        next.delete(permission);
+      }
+
+      return next;
+    });
+  }
+
+  // 切换整个权限模块
+  function handleToggleGroup(
+    permissions: readonly {
+      readonly code: PermissionCode;
+      readonly label: string;
+    }[],
+    checked: boolean | "indeterminate",
+  ) {
+    if (readOnly || saving) {
+      return;
+    }
+
+    setSelectedPermissions((current) => {
+      const next = new Set(current);
+
+      for (const permission of permissions) {
+        if (checked === true) {
+          next.add(permission.code);
+        } else {
+          next.delete(permission.code);
+        }
+      }
+
+      return next;
+    });
+  }
+
+  // 保存权限
+  async function handleSave() {
+    if (!isDirty || readOnly || saving) {
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const initialSet = new Set(initialPermissions);
+
+      // 本次新增的权限
+      const add = [...selectedPermissions].filter(
+        (code) => !initialSet.has(code),
+      );
+
+      // 本次移除的权限
+      const remove = initialPermissions.filter(
+        (code) => !selectedPermissions.has(code),
+      );
+
+      const result = await saveRolePermissionsAction(roleId, {
+        add,
+        remove,
+      });
+
+      if (!result.success) {
+        toast.error(result.message);
+        return;
+      }
+
+      toast.success(result.message || "权限保存成功");
+
+      // 重新获取服务端数据
+      router.refresh();
+    } catch {
+      toast.error("保存权限失败，请稍后重试");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // 恢复初始权限
+  function handleReset() {
+    setSelectedPermissions(new Set(initialPermissions));
+  }
+
+  // 浏览器关闭或刷新时提示
+  useEffect(() => {
+    if (!isDirty) {
+      return;
+    }
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      // 现代浏览器只要调用 preventDefault 就会弹出原生离开确认
+      event.preventDefault();
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [isDirty]);
+
+  // 返回角色列表
+  function handleBack() {
+    if (isDirty) {
+      setLeaveDialogOpen(true);
+      return;
+    }
+
+    router.push("/admin/roles");
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* 页面标题和操作 */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">
+            {roleName} - 权限分配
+          </h2>
+
+          <p className="mt-1 text-sm text-muted-foreground">
+            角色编码：{roleCode}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {isDirty && (
+            <Badge variant="secondary">
+              有未保存的修改
+            </Badge>
+          )}
+
+          <Button
+            variant="outline"
+            onClick={handleBack}
+            disabled={saving}
+          >
+            返回角色列表
+          </Button>
+
+          {!readOnly && (
+            <>
+              <Button
+                variant="outline"
+                onClick={handleReset}
+                disabled={!isDirty || saving}
+              >
+                恢复
+              </Button>
+
+              <Button
+                onClick={handleSave}
+                disabled={!isDirty || saving}
+              >
+                {saving ? "保存中..." : "保存权限"}
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* 系统角色提示 */}
+      {readOnly && (
+        <Alert>
+          <AlertTitle>系统角色</AlertTitle>
+
+          <AlertDescription>
+            超级管理员拥有全部权限，权限由系统自动授予，
+            不需要在数据库中保存权限记录，也不能在此修改。
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* 权限分组 */}
+      <div className="space-y-4">
+        {PERMISSION_GROUPS.map((group) => {
+          const codes = group.permissions.map(
+            (item) => item.code,
+          );
+
+          // 系统角色展示全部选中
+          const selectedCount = readOnly
+            ? codes.length
+            : codes.filter((code) =>
+                selectedPermissions.has(code),
+              ).length;
+
+          const allSelected = selectedCount === codes.length;
+
+          const partiallySelected =
+            selectedCount > 0 &&
+            selectedCount < codes.length;
+
+          return (
+            <Card key={group.label}>
+              <CardHeader>
+                <CardTitle>{group.label}</CardTitle>
+
+                <CardDescription>
+                  已选 {selectedCount} / {codes.length}
+                </CardDescription>
+
+                <CardAction>
+                  <Label className="flex items-center gap-2">
+                    <Checkbox
+                      checked={allSelected}
+                      indeterminate={partiallySelected}
+                      disabled={readOnly || saving}
+                      onCheckedChange={(checked) =>
+                        handleToggleGroup(
+                          group.permissions,
+                          checked,
+                        )
+                      }
+                    />
+
+                    全选
+                  </Label>
+                </CardAction>
+              </CardHeader>
+
+              <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {group.permissions.map((permission) => (
+                  <Label
+                    key={permission.code}
+                    className="flex items-center gap-2"
+                  >
+                    <Checkbox
+                      checked={
+                        readOnly ||
+                        selectedPermissions.has(permission.code)
+                      }
+                      disabled={readOnly || saving}
+                      onCheckedChange={(checked) =>
+                        handleTogglePermission(
+                          permission.code,
+                          checked,
+                        )
+                      }
+                    />
+
+                    {permission.label}
+                  </Label>
+                ))}
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* 离开页面确认 */}
+      <AlertDialog
+        open={leaveDialogOpen}
+        onOpenChange={setLeaveDialogOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              放弃未保存的修改？
+            </AlertDialogTitle>
+
+            <AlertDialogDescription>
+              当前页面存在尚未保存的权限修改。
+              如果离开页面，这些修改将会丢失。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel>
+              继续编辑
+            </AlertDialogCancel>
+
+            <AlertDialogAction
+              onClick={() => router.push("/admin/roles")}
+            >
+              放弃修改并离开
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

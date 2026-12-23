@@ -23,7 +23,6 @@ import { createRoleColumns } from "./role-columns";
 import type { RoleListParams } from "../schema";
 import type { RoleListRow } from "../types";
 import { Plus } from "lucide-react";
-import { toast } from "sonner";
 
 import { RoleFormDialog } from "./role-form-dialog";
 import { RoleViewDrawer } from "./role-view-drawer";
@@ -129,7 +128,7 @@ export function RoleTable({ rows, total, params }: RoleTableProps) {
         },
 
         onAssignPermissions: (role) => {
-          toast.info(`分配权限：${role.name}，后续实现`);
+          router.push(`/admin/roles/${role.id}/permissions`);
         },
       }),
     [router],

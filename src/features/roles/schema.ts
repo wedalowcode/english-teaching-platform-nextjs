@@ -1,5 +1,8 @@
 import { z } from "zod";
-
+import {
+  isPermissionCode,
+  type PermissionCode,
+} from "@/features/permissions/constants";
 // 角色列表查询参数
 export const roleListParamsSchema = z.object({
   // 当前页码
@@ -137,4 +140,37 @@ export const addRoleMembersSchema = z.object({
 // 根据 Schema 推导参数类型
 export type AddRoleMembersValues = z.infer<
   typeof addRoleMembersSchema
+>;
+
+// 权限编码校验
+const permissionCodeSchema = z.custom<PermissionCode>(
+  // z.custom 收到的是 unknown，先收窄为字符串再走权限编码判断
+  (value) => typeof value === "string" && isPermissionCode(value),
+  "无效的权限编码",
+);
+
+// 角色权限差异提交参数
+export const saveRolePermissionsSchema = z
+  .object({
+    // 本次新增的权限
+    add: z.array(permissionCodeSchema).max(100),
+
+    // 本次移除的权限
+    remove: z.array(permissionCodeSchema).max(100),
+  })
+  .refine(
+    (values) => {
+      const addSet = new Set(values.add);
+
+      // 同一个权限不能同时出现在新增和移除列表中
+      return values.remove.every((code) => !addSet.has(code));
+    },
+    {
+      message: "同一个权限不能同时新增和移除",
+    },
+  );
+
+// 根据 Schema 推导提交类型
+export type SaveRolePermissionsValues = z.infer<
+  typeof saveRolePermissionsSchema
 >;
