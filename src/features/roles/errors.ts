@@ -85,3 +85,11 @@ export class ProtectedSystemRolePermissionError extends Error {
     this.name = "ProtectedSystemRolePermissionError";
   }
 }
+
+// 不能授予超出自身范围的数据权限
+export class CannotGrantDataScopeError extends Error {
+  constructor() {
+    super("不能授予超出自身范围的数据权限");
+    this.name = "CannotGrantDataScopeError";
+  }
+}

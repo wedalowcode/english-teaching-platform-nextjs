@@ -8,7 +8,8 @@ export type AuditAction =
   | "role.create"
   | "role.update"
   | "role.delete"
-  | "role.permission.update";
+  | "role.permission.update"
+  | "role.data_scope.update";
 
 export type AuditOutcome =
   | "success"

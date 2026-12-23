@@ -4,10 +4,7 @@ import { requireUser } from "@/features/auth/session";
 
 import { getAuditActor } from "@/features/audit/context";
 
-import {
-  can,
-  PermissionDeniedError,
-} from "@/features/permissions/access";
+import { can, PermissionDeniedError } from "@/features/permissions/access";
 
 import { getFieldErrors } from "@/lib/form-errors";
 import { prismaCode } from "@/lib/prisma-error";
@@ -34,6 +31,7 @@ import {
   CannotGrantPermissionError,
   LastSuperAdminMemberError,
   DisabledUserCannotBeMemberError,
+  CannotGrantDataScopeError,
 } from "./errors";
 
 import {
@@ -452,7 +450,6 @@ export async function removeRoleMemberAction(
   }
 }
 
-
 // 查询可添加的候选用户
 export async function listSelectableUsersAction(
   roleId: string,
@@ -540,15 +537,14 @@ export async function saveRolePermissionsAction(
     const actor = await getAuditActor(currentUser);
 
     // 调用 Service 保存权限
-    const result = await saveRolePermissions(
-      roleId,
-      parsed.data,
-      actor,
-    );
+    const result = await saveRolePermissions(roleId, parsed.data, actor);
 
     return {
       success: true,
-      message: `权限保存成功，新增 ${result.added} 项，移除 ${result.removed} 项`,
+      message:
+        `权限保存成功，新增 ${result.added} 项，` +
+        `移除 ${result.removed} 项，` +
+        `调整数据范围 ${result.scopeChanged} 项`,
     };
   } catch (error) {
     // 权限不足
@@ -577,6 +573,14 @@ export async function saveRolePermissionsAction(
 
     // 不能分配自己没有的权限
     if (error instanceof CannotGrantPermissionError) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    }
+
+    // 不能授予超出自身范围的数据权限
+    if (error instanceof CannotGrantDataScopeError) {
       return {
         success: false,
         message: error.message,

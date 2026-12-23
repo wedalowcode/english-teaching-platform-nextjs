@@ -1,5 +1,9 @@
 import type { UserStatus } from "@/features/users/constants";
 import type { PermissionCode } from "@/features/permissions/constants";
+import type {
+  DataResource,
+  DataScope,
+} from "@/features/permissions/data-scope-constants";
 // 角色列表数据类型
 export type RoleListRow = {
   id: string;
@@ -46,4 +50,10 @@ export type RolePermissionAssignment = {
   code: string;
   isSystem: boolean;
   permissions: PermissionCode[];
+
+  // 角色的数据范围
+  dataScopes: {
+    resource: DataResource;
+    scope: DataScope;
+  }[];
 };

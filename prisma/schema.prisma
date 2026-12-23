@@ -12,6 +12,11 @@ datasource db {
   provider = "postgresql"
 }
 
+enum DataScope {
+  SELF
+  ALL
+}
+
 // 客户模型
 model Customer {
   // 客户编号
@@ -179,6 +184,8 @@ model Role {
   // 角色拥有的权限
   permissions RolePermission[]
 
+  dataScopes RoleDataScope[]
+
   @@map("roles")
 }
 
@@ -222,9 +229,26 @@ model RolePermission {
 
   // 同一个角色不能重复分配同一个权限
   @@id([roleId, permission])
-
   // 按权限编码查询角色
   @@index([permission])
-
   @@map("role_permissions")
+}
+
+// 角色数据范围关联
+model RoleDataScope {
+  // 角色 ID
+  roleId String @map("role_id")
+
+  // 数据资源编码，例如 customer
+  resource String @db.VarChar(50)
+
+  // 数据范围
+  scope DataScope
+
+  // 关联角色，删除角色时自动清理数据范围
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  // 同一个角色在同一个资源下只能有一条数据范围配置
+  @@id([roleId, resource])
+  @@map("role_data_scopes")
 }

@@ -9,11 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-} from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 import {
   AlertDialog,
@@ -43,6 +39,12 @@ import { useCan } from "@/features/permissions/provider";
 
 import { saveRolePermissionsAction } from "../actions";
 
+import { DATA_SCOPE_RESOURCES } from "@/features/permissions/data-scope-constants";
+
+import type {
+  DataResource,
+  DataScope,
+} from "@/features/permissions/data-scope-constants";
 // 页面组件参数
 type RolePermissionFormProps = {
   roleId: string;
@@ -50,6 +52,10 @@ type RolePermissionFormProps = {
   roleCode: string;
   isSystem: boolean;
   initialPermissions: PermissionCode[];
+  initialDataScopes: {
+    resource: DataResource;
+    scope: DataScope;
+  }[];
 };
 
 export function RolePermissionForm({
@@ -58,6 +64,7 @@ export function RolePermissionForm({
   roleCode,
   isSystem,
   initialPermissions,
+  initialDataScopes,
 }: RolePermissionFormProps) {
   const router = useRouter();
   const can = useCan();
@@ -73,6 +80,10 @@ export function RolePermissionForm({
     () => new Set<PermissionCode>(initialPermissions),
   );
 
+  // 当前选择的数据范围
+  const [selectedDataScopes, setSelectedDataScopes] =
+    useState(initialDataScopes);
+
   // 保存状态
   const [saving, setSaving] = useState(false);
 
@@ -85,11 +96,32 @@ export function RolePermissionForm({
       return false;
     }
 
-    const current = [...selectedPermissions].sort();
-    const initial = [...initialPermissions].sort();
+    const currentPermissions = [...selectedPermissions].sort();
 
-    return current.join(",") !== initial.join(",");
-  }, [selectedPermissions, initialPermissions, editable]);
+    const originalPermissions = [...initialPermissions].sort();
+
+    const permissionChanged =
+      currentPermissions.join(",") !== originalPermissions.join(",");
+
+    const currentScopes = [...selectedDataScopes].sort((a, b) =>
+      a.resource.localeCompare(b.resource),
+    );
+
+    const originalScopes = [...initialDataScopes].sort((a, b) =>
+      a.resource.localeCompare(b.resource),
+    );
+
+    const scopeChanged =
+      JSON.stringify(currentScopes) !== JSON.stringify(originalScopes);
+
+    return permissionChanged || scopeChanged;
+  }, [
+    selectedPermissions,
+    initialPermissions,
+    selectedDataScopes,
+    initialDataScopes,
+    editable,
+  ]);
 
   // 切换单个权限
   function handleTogglePermission(
@@ -164,6 +196,7 @@ export function RolePermissionForm({
       const result = await saveRolePermissionsAction(roleId, {
         add,
         remove,
+        dataScopes: selectedDataScopes,
       });
 
       if (!result.success) {
@@ -185,6 +218,8 @@ export function RolePermissionForm({
   // 恢复初始权限
   function handleReset() {
     setSelectedPermissions(new Set(initialPermissions));
+
+    setSelectedDataScopes(initialDataScopes);
   }
 
   // 浏览器关闭或刷新时提示
@@ -220,9 +255,7 @@ export function RolePermissionForm({
       {/* 页面标题和操作 */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold">
-            {roleName} - 权限分配
-          </h2>
+          <h2 className="text-lg font-semibold">{roleName} - 权限分配</h2>
 
           <p className="mt-1 text-sm text-muted-foreground">
             角色编码：{roleCode}
@@ -230,17 +263,9 @@ export function RolePermissionForm({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isDirty && (
-            <Badge variant="secondary">
-              有未保存的修改
-            </Badge>
-          )}
+          {isDirty && <Badge variant="secondary">有未保存的修改</Badge>}
 
-          <Button
-            variant="outline"
-            onClick={handleBack}
-            disabled={saving}
-          >
+          <Button variant="outline" onClick={handleBack} disabled={saving}>
             返回角色列表
           </Button>
 
@@ -254,10 +279,7 @@ export function RolePermissionForm({
                 恢复
               </Button>
 
-              <Button
-                onClick={handleSave}
-                disabled={!isDirty || saving}
-              >
+              <Button onClick={handleSave} disabled={!isDirty || saving}>
                 {saving ? "保存中..." : "保存权限"}
               </Button>
             </>
@@ -280,22 +302,17 @@ export function RolePermissionForm({
       {/* 权限分组 */}
       <div className="space-y-4">
         {PERMISSION_GROUPS.map((group) => {
-          const codes = group.permissions.map(
-            (item) => item.code,
-          );
+          const codes = group.permissions.map((item) => item.code);
 
           // 系统角色展示全部选中
           const selectedCount = readOnly
             ? codes.length
-            : codes.filter((code) =>
-                selectedPermissions.has(code),
-              ).length;
+            : codes.filter((code) => selectedPermissions.has(code)).length;
 
           const allSelected = selectedCount === codes.length;
 
           const partiallySelected =
-            selectedCount > 0 &&
-            selectedCount < codes.length;
+            selectedCount > 0 && selectedCount < codes.length;
 
           return (
             <Card key={group.label}>
@@ -313,13 +330,9 @@ export function RolePermissionForm({
                       indeterminate={partiallySelected}
                       disabled={!editable || saving}
                       onCheckedChange={(checked) =>
-                        handleToggleGroup(
-                          group.permissions,
-                          checked,
-                        )
+                        handleToggleGroup(group.permissions, checked)
                       }
                     />
-
                     全选
                   </Label>
                 </CardAction>
@@ -333,15 +346,11 @@ export function RolePermissionForm({
                   >
                     <Checkbox
                       checked={
-                        readOnly ||
-                        selectedPermissions.has(permission.code)
+                        readOnly || selectedPermissions.has(permission.code)
                       }
                       disabled={!editable || saving}
                       onCheckedChange={(checked) =>
-                        handleTogglePermission(
-                          permission.code,
-                          checked,
-                        )
+                        handleTogglePermission(permission.code, checked)
                       }
                     />
 
@@ -354,31 +363,85 @@ export function RolePermissionForm({
         })}
       </div>
 
+      {/* 数据范围 */}
+      <div className="space-y-4">
+        {DATA_SCOPE_RESOURCES.map((resource) => {
+          const currentScope =
+            selectedDataScopes.find(
+              (item) => item.resource === resource.resource,
+            )?.scope ?? "SELF";
+
+          return (
+            <Card key={resource.resource}>
+              <CardHeader>
+                <CardTitle>{resource.label}</CardTitle>
+
+                <CardDescription>
+                  配置该角色在此业务模块中的数据访问范围。
+                </CardDescription>
+              </CardHeader>
+
+              <CardContent>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Label htmlFor={`scope-${resource.resource}`}>数据范围</Label>
+
+                  <select
+                    id={`scope-${resource.resource}`}
+                    value={currentScope}
+                    disabled={!editable || saving}
+                    onChange={(event) => {
+                      const scope = event.target.value as DataScope;
+
+                      setSelectedDataScopes((current) => {
+                        const exists = current.some(
+                          (item) => item.resource === resource.resource,
+                        );
+
+                        if (exists) {
+                          return current.map((item) =>
+                            item.resource === resource.resource
+                              ? { ...item, scope }
+                              : item,
+                          );
+                        }
+
+                        return [
+                          ...current,
+                          {
+                            resource: resource.resource,
+                            scope,
+                          },
+                        ];
+                      });
+                    }}
+                    className="h-9 w-full rounded-md border bg-background px-3 text-sm sm:w-48"
+                  >
+                    <option value="SELF">仅本人</option>
+
+                    <option value="ALL">全部</option>
+                  </select>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
       {/* 离开页面确认 */}
-      <AlertDialog
-        open={leaveDialogOpen}
-        onOpenChange={setLeaveDialogOpen}
-      >
+      <AlertDialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              放弃未保存的修改？
-            </AlertDialogTitle>
+            <AlertDialogTitle>放弃未保存的修改？</AlertDialogTitle>
 
             <AlertDialogDescription>
-              当前页面存在尚未保存的权限修改。
-              如果离开页面，这些修改将会丢失。
+              当前页面存在尚未保存的权限修改。 如果离开页面，这些修改将会丢失。
             </AlertDialogDescription>
           </AlertDialogHeader>
 
           <AlertDialogFooter>
-            <AlertDialogCancel>
-              继续编辑
-            </AlertDialogCancel>
+            <AlertDialogCancel>继续编辑</AlertDialogCancel>
 
-            <AlertDialogAction
-              onClick={() => router.push("/admin/roles")}
-            >
+            <AlertDialogAction onClick={() => router.push("/admin/roles")}>
               放弃修改并离开
             </AlertDialogAction>
           </AlertDialogFooter>

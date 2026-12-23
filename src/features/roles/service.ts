@@ -18,7 +18,12 @@ import type {
   SaveRolePermissionsValues,
   UpdateRoleValues,
 } from "./schema";
-import type { RoleListRow, RoleMemberListRow, RoleSelectableUserRow, RolePermissionAssignment } from "./types";
+import type {
+  RoleListRow,
+  RoleMemberListRow,
+  RoleSelectableUserRow,
+  RolePermissionAssignment,
+} from "./types";
 import type { AuditActor } from "@/features/audit/types";
 import { writeAuditLog } from "@/features/audit/service";
 import { prismaCode } from "@/lib/prisma-error";
@@ -28,6 +33,24 @@ import {
 } from "@/features/permissions/constants";
 
 import type { PermissionCode } from "@/features/permissions/constants";
+
+import { DATA_SCOPE_RESOURCES } from "@/features/permissions/data-scope-constants";
+
+import {
+  CannotGrantPermissionError,
+  DisabledUserCannotBeMemberError,
+  LastSuperAdminMemberError,
+  ProtectedRoleScopeError,
+  ProtectedSuperAdminMembersError,
+  ProtectedSystemRoleDeleteError,
+  ProtectedSystemRoleError,
+  ProtectedSystemRolePermissionError,
+  RoleCodeAlreadyExistsError,
+  RoleHasMembersError,
+  RoleNotFoundError,
+  CannotGrantDataScopeError,
+} from "./errors";
+
 // 排序字段映射
 function getOrderBy(
   sort: RoleListParams["sort"],
@@ -99,19 +122,7 @@ export async function assertNotLastActiveSuperAdmin(
     throw new LastSuperAdminMemberError();
   }
 }
-import {
-  CannotGrantPermissionError,
-  DisabledUserCannotBeMemberError,
-  LastSuperAdminMemberError,
-  ProtectedRoleScopeError,
-  ProtectedSuperAdminMembersError,
-  ProtectedSystemRoleDeleteError,
-  ProtectedSystemRoleError,
-  ProtectedSystemRolePermissionError,
-  RoleCodeAlreadyExistsError,
-  RoleHasMembersError,
-  RoleNotFoundError,
-} from "./errors";
+
 // 查询角色列表
 export async function listRoles(params: RoleListParams) {
   // 必须拥有查看角色权限
@@ -566,10 +577,7 @@ export async function listSelectableUsers(
 }
 
 // 批量添加角色成员
-export async function addRoleMembers(
-  roleId: string,
-  userIds: string[],
-) {
+export async function addRoleMembers(roleId: string, userIds: string[]) {
   // 必须拥有分配用户权限
   await assertPermission("role:assign_users");
 
@@ -666,10 +674,7 @@ export async function addRoleMembers(
 }
 
 // 移除单个角色成员
-export async function removeRoleMember(
-  roleId: string,
-  userId: string,
-) {
+export async function removeRoleMember(roleId: string, userId: string) {
   // 必须拥有分配用户权限
   await assertPermission("role:assign_users");
 
@@ -751,6 +756,12 @@ export async function getRolePermissionAssignment(
           permission: true,
         },
       },
+      dataScopes: {
+        select: {
+          resource: true,
+          scope: true,
+        },
+      },
     },
   });
 
@@ -764,19 +775,80 @@ export async function getRolePermissionAssignment(
 
   const permissions: PermissionCode[] = isSuperAdmin
     ? [...PERMISSION_CODES]
-    : role.permissions
-        .map((item) => item.permission)
-        .filter(isPermissionCode);
+    : role.permissions.map((item) => item.permission).filter(isPermissionCode);
 
+  // 超级管理员固定拥有全部数据范围
+  // 其他角色未配置时默认 SELF
+  const dataScopes = DATA_SCOPE_RESOURCES.map((item) => {
+    if (isSuperAdmin) {
+      return {
+        resource: item.resource,
+        scope: "ALL" as const,
+      };
+    }
+
+    const saved = role.dataScopes.find(
+      (scope) => scope.resource === item.resource,
+    );
+
+    return {
+      resource: item.resource,
+      scope: saved?.scope ?? "SELF",
+    };
+  });
   return {
     id: role.id,
     name: role.name,
     code: role.code,
     isSystem: role.isSystem,
     permissions,
+    dataScopes,
   };
 }
 
+// 检查操作者是否有权授予指定数据范围
+async function assertCanGrantDataScope(
+  tx: Prisma.TransactionClient,
+  resource: string,
+  permission: string,
+  requestedScope: "SELF" | "ALL",
+  isSuperAdmin: boolean,
+  userId: string,
+) {
+  // SELF 不会扩大数据范围
+  // 超级管理员不受限制
+  if (requestedScope !== "ALL" || isSuperAdmin) {
+    return;
+  }
+
+  // 操作者必须在拥有当前业务权限的角色中，
+  // 已经拥有 ALL 数据范围
+  const matched = await tx.roleDataScope.findFirst({
+    where: {
+      resource,
+      scope: "ALL",
+      role: {
+        users: {
+          some: {
+            userId,
+          },
+        },
+        permissions: {
+          some: {
+            permission,
+          },
+        },
+      },
+    },
+    select: {
+      roleId: true,
+    },
+  });
+
+  if (!matched) {
+    throw new CannotGrantDataScopeError();
+  }
+}
 // 保存角色权限
 export async function saveRolePermissions(
   roleId: string,
@@ -789,10 +861,9 @@ export async function saveRolePermissions(
   const access = await getAccess();
 
   // 再次验证权限清单，避免其他调用方绕过 Action
-  const invalidCodes = [
-    ...values.add,
-    ...values.remove,
-  ].filter((code) => !isPermissionCode(code));
+  const invalidCodes = [...values.add, ...values.remove].filter(
+    (code) => !isPermissionCode(code),
+  );
 
   if (invalidCodes.length > 0) {
     throw new Error("存在无效的权限编码");
@@ -812,6 +883,12 @@ export async function saveRolePermissions(
         permissions: {
           select: {
             permission: true,
+          },
+        },
+        dataScopes: {
+          select: {
+            resource: true,
+            scope: true,
           },
         },
       },
@@ -840,18 +917,14 @@ export async function saveRolePermissions(
     // 普通用户不能授予自己没有的权限
     if (
       !access.isSuperAdmin &&
-      !values.add.every((code) =>
-        access.permissions.includes(code),
-      )
+      !values.add.every((code) => access.permissions.includes(code))
     ) {
       throw new CannotGrantPermissionError();
     }
 
     // 当前数据库中实际有效的权限集合
     const currentPermissions = new Set(
-      role.permissions
-        .map((item) => item.permission)
-        .filter(isPermissionCode),
+      role.permissions.map((item) => item.permission).filter(isPermissionCode),
     );
 
     // 计算真正需要新增的权限
@@ -860,18 +933,83 @@ export async function saveRolePermissions(
     );
 
     // 计算真正需要移除的权限
-    const removedPermissions = values.remove.filter(
-      (code) => currentPermissions.has(code),
+    const removedPermissions = values.remove.filter((code) =>
+      currentPermissions.has(code),
     );
+
+    // 当前角色的数据范围
+    const currentScopeMap = new Map(
+      role.dataScopes.map((item) => [item.resource, item.scope]),
+    );
+
+    // 本次发生变化的数据范围
+    const changedDataScopes: {
+      resource: string;
+      before: "SELF" | "ALL";
+      after: "SELF" | "ALL";
+    }[] = [];
+
+    for (const item of values.dataScopes) {
+      const currentScope = currentScopeMap.get(item.resource) ?? "SELF";
+
+      // 没有变化，不需要保存
+      if (currentScope === item.scope) {
+        continue;
+      }
+
+      const resourceConfig = DATA_SCOPE_RESOURCES.find(
+        (resource) => resource.resource === item.resource,
+      );
+
+      if (!resourceConfig) {
+        throw new Error("无效的数据资源");
+      }
+
+      // 检查是否有权授予 ALL
+      await assertCanGrantDataScope(
+        tx,
+        item.resource,
+        resourceConfig.permission,
+        item.scope,
+        access.isSuperAdmin,
+        access.user.id,
+      );
+
+      changedDataScopes.push({
+        resource: item.resource,
+        before: currentScope,
+        after: item.scope,
+      });
+
+      // 保存数据范围
+      await tx.roleDataScope.upsert({
+        where: {
+          roleId_resource: {
+            roleId,
+            resource: item.resource,
+          },
+        },
+        create: {
+          roleId,
+          resource: item.resource,
+          scope: item.scope,
+        },
+        update: {
+          scope: item.scope,
+        },
+      });
+    }
 
     // 没有实际变化，不写数据库，也不记录审计
     if (
       addedPermissions.length === 0 &&
-      removedPermissions.length === 0
+      removedPermissions.length === 0 &&
+      changedDataScopes.length === 0
     ) {
       return {
         added: 0,
         removed: 0,
+        scopeChanged: 0,
       };
     }
 
@@ -911,9 +1049,24 @@ export async function saveRolePermissions(
       },
     });
 
+    // 数据范围变化单独记录审计
+    if (changedDataScopes.length > 0) {
+      await writeAuditLog(tx, actor, {
+        action: "role.data_scope.update",
+        targetType: "role",
+        targetId: role.id,
+        targetLabel: `${role.name} (${role.code})`,
+        details: {
+          operation: "update_role_data_scopes",
+          changes: changedDataScopes,
+        },
+      });
+    }
+
     return {
       added: addedPermissions.length,
       removed: removedPermissions.length,
+      scopeChanged: changedDataScopes.length,
     };
   });
 }

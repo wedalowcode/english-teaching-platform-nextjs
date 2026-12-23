@@ -4,13 +4,9 @@ import PageContainer from "@/components/common/PageContainer";
 
 import { requirePermission } from "@/features/permissions/access";
 
-import {
-  getRolePermissionAssignment,
-} from "@/features/roles/service";
+import { getRolePermissionAssignment } from "@/features/roles/service";
 
-import {
-  RolePermissionForm,
-} from "@/features/roles/components/role-permission-form";
+import { RolePermissionForm } from "@/features/roles/components/role-permission-form";
 
 // 页面参数
 type RolePermissionsPageProps = {
@@ -42,12 +38,20 @@ export default async function RolePermissionsPage({
   return (
     <PageContainer>
       <RolePermissionForm
-        key={[...role.permissions].sort().join()}
+        key={
+          [...role.permissions].sort().join() +
+          ":" +
+          role.dataScopes
+            .map((item) => `${item.resource}:${item.scope}`)
+            .sort()
+            .join()
+        }
         roleId={role.id}
         roleName={role.name}
         roleCode={role.code}
         isSystem={role.isSystem}
         initialPermissions={role.permissions}
+        initialDataScopes={role.dataScopes}
       />
     </PageContainer>
   );
