@@ -67,6 +67,15 @@ export const PERMISSION_GROUPS = [
       },
     ],
   },
+  {
+    label: "客户管理",
+    permissions: [
+      {
+        code: "customer:read",
+        label: "查看客户",
+      },
+    ],
+  },
 ] as const;
 
 // 从权限清单推导权限编码类型
@@ -74,14 +83,11 @@ export type PermissionCode =
   (typeof PERMISSION_GROUPS)[number]["permissions"][number]["code"];
 
 // 所有权限编码
-export const PERMISSION_CODES: PermissionCode[] =
-  PERMISSION_GROUPS.flatMap((group) =>
-    group.permissions.map((permission) => permission.code),
-  );
+export const PERMISSION_CODES: PermissionCode[] = PERMISSION_GROUPS.flatMap(
+  (group) => group.permissions.map((permission) => permission.code),
+);
 
 // 运行时判断权限编码是否合法
-export function isPermissionCode(
-  value: string,
-): value is PermissionCode {
+export function isPermissionCode(value: string): value is PermissionCode {
   return PERMISSION_CODES.includes(value as PermissionCode);
 }

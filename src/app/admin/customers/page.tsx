@@ -1,4 +1,5 @@
-import PageHeader from "@/components/common/PageHeader";
+import { redirect } from "next/navigation";
+
 import PageContainer from "@/components/common/PageContainer";
 
 import {
@@ -9,93 +10,99 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-import { Button } from "@/components/ui/button";
+import { CustomerTable } from "@/features/customers/components/customer-table";
 
-import { prisma } from "@/lib/prisma";
+import {
+  customerListParamsSchema,
+} from "@/features/customers/schema";
 
-// 页面需要实时查询数据库，无法提供静态外壳，
-// 因此允许这条路由阻塞渲染（布局上的 instant 不会覆盖子路由）
+import {
+  listCustomers,
+} from "@/features/customers/service";
+
+import {
+  requirePermission,
+} from "@/features/permissions/access";
+
+type CustomersPageProps = {
+  searchParams: Promise<
+    Record<string, string | string[] | undefined>
+  >;
+};
+
+// 页面需要实时查询数据库
 export const instant = false;
 
-export default async function CustomersPage() {
-  const customers = await prisma.customer.findMany({
-    orderBy: {
-      createdAt: "desc",
-    },
-  });
+export default async function CustomersPage({
+  searchParams,
+}: CustomersPageProps) {
+  // 检查客户查看权限
+  await requirePermission("customer:read");
+
+  // 读取 URL 参数
+  const rawParams = await searchParams;
+
+  // 校验查询参数
+  const parsed = customerListParamsSchema.safeParse(rawParams);
+
+  // 参数不合法时使用默认条件
+  const params = parsed.success
+    ? parsed.data
+    : customerListParamsSchema.parse({});
+
+  // 查询客户列表
+  const {
+    rows,
+    total,
+  } = await listCustomers(params);
+
+  // 计算总页数
+  const totalPages = Math.max(
+    1,
+    Math.ceil(total / params.pageSize),
+  );
+
+  // 当前页超过总页数时修正 URL
+  if (params.page > totalPages) {
+    const query = new URLSearchParams();
+
+    // 保留原来的搜索和排序参数
+    for (const [key, value] of Object.entries(rawParams)) {
+      if (Array.isArray(value)) {
+        value.forEach((item) => {
+          query.append(key, item);
+        });
+      } else if (value !== undefined) {
+        query.set(key, value);
+      }
+    }
+
+    query.set("page", String(totalPages));
+
+    redirect(`/admin/customers?${query.toString()}`);
+  }
 
   return (
     <PageContainer>
-      <PageHeader
-        title="客户管理"
-        description="管理客户资料和业务跟进记录"
-        action={
-          <Button>
-            新增客户
-          </Button>
-        }
-      />
+      
 
       <Card>
         <CardHeader>
-          <CardTitle>客户列表</CardTitle>
+          <CardTitle>
+            客户列表
+          </CardTitle>
 
           <CardDescription>
-            当前共有 {customers.length} 位客户。
+            当前符合查询条件的客户共 {total} 位。
           </CardDescription>
         </CardHeader>
 
         <CardContent>
-          {customers.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              暂无客户数据
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left">
-                    <th className="px-4 py-3 font-medium">客户 ID</th>
-                    <th className="px-4 py-3 font-medium">姓名</th>
-                    <th className="px-4 py-3 font-medium">手机号</th>
-                    <th className="px-4 py-3 font-medium">客户来源</th>
-                    <th className="px-4 py-3 font-medium">创建时间</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {customers.map((customer) => (
-                    <tr
-                      key={customer.id.toString()}
-                      className="border-b last:border-0"
-                    >
-                      <td className="px-4 py-3">
-                        {customer.id.toString()}
-                      </td>
-
-                      <td className="px-4 py-3">
-                        {customer.name}
-                      </td>
-
-                      <td className="px-4 py-3">
-                        {customer.phone}
-                      </td>
-
-                      <td className="px-4 py-3">
-                        {customer.source || "-"}
-                      </td>
-
-                      <td className="px-4 py-3">
-                        {customer.createdAt.toLocaleString("zh-CN", {
-                          timeZone: "Asia/Shanghai",
-                        })}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <CustomerTable
+            rows={rows}
+            total={total}
+            params={params}
+          />
         </CardContent>
       </Card>
     </PageContainer>

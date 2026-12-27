@@ -63,6 +63,7 @@ export const adminMenus: MenuGroup[] = [
         title: "客户管理",
         href: "/admin/customers",
         icon: UserRound,
+        permission: "customer:read",
       },
       {
         title: "学员管理",

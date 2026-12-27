@@ -17,49 +17,6 @@ enum DataScope {
   ALL
 }
 
-// 客户模型
-model Customer {
-  // 客户编号
-  id BigInt @id @default(autoincrement())
-
-  // 客户姓名
-  name String @db.VarChar(50)
-
-  // 联系电话
-  phone String @db.VarChar(20)
-
-  // 客户来源
-  source String? @db.VarChar(50)
-
-  // 创建时间
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  // 一个客户可以拥有多条跟进记录
-  followUps CustomerFollowUp[]
-
-  @@map("customers")
-}
-
-// 客户跟进记录模型
-model CustomerFollowUp {
-  // 跟进记录编号
-  id BigInt @id @default(autoincrement())
-
-  // 所属客户编号
-  customerId BigInt @map("customer_id")
-
-  // 跟进内容
-  content String @db.Text
-
-  // 创建时间
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  // 关联客户
-  customer Customer @relation(fields: [customerId], references: [id])
-
-  @@map("customer_follow_ups")
-}
-
 model User {
   id            String     @id
   name          String
@@ -74,6 +31,11 @@ model User {
   accounts      Account[]
   roles         UserRole[]
 
+// 当前用户负责的客户
+  ownedCustomers Customer[] @relation("CustomerOwner")
+
+  // 当前用户创建的客户
+  createdCustomers Customer[] @relation("CustomerCreator")
   @@unique([email])
   @@map("user")
 }
@@ -251,4 +213,62 @@ model RoleDataScope {
   // 同一个角色在同一个资源下只能有一条数据范围配置
   @@id([roleId, resource])
   @@map("role_data_scopes")
+}
+
+// 客户模型
+model Customer {
+  // 客户编号
+  id BigInt @id @default(autoincrement())
+
+  // 客户姓名
+  name String @db.VarChar(50)
+
+  // 联系电话
+  phone String @db.VarChar(20)
+
+  // 客户来源
+  source String? @db.VarChar(50)
+
+  // 创建时间
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  // 客户负责人
+  ownerId   String?  @map("owner_id")
+
+  // 客户创建人
+  createdById String? @map("created_by_id")
+
+  // 最近更新时间
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // 负责人关系
+  owner User? @relation("CustomerOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  // 创建人关系
+  createdBy User?  @relation("CustomerCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  // 一个客户可以拥有多条跟进记录
+  followUps CustomerFollowUp[]
+
+  @@index([ownerId, createdAt])
+
+  @@map("customers")
+}
+
+// 客户跟进记录模型
+model CustomerFollowUp {
+  // 跟进记录编号
+  id BigInt @id @default(autoincrement())
+
+  // 所属客户编号
+  customerId BigInt @map("customer_id")
+
+  // 跟进内容
+  content String @db.Text
+
+  // 创建时间
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // 关联客户
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@map("customer_follow_ups")
 }

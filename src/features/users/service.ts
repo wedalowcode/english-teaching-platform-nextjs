@@ -23,11 +23,10 @@ import type {
 } from "./schema";
 import type { UserListRow } from "./types";
 
-
 // 排序字段映射
 function getOrderBy(
   sort: UserListParams["sort"],
-  order: UserListParams["order"]
+  order: UserListParams["order"],
 ): Prisma.UserOrderByWithRelationInput {
   switch (sort) {
     case "name":
@@ -85,10 +84,7 @@ export async function listUsers(params: UserListParams) {
       where,
 
       // 主排序字段 + id 作为第二排序字段
-      orderBy: [
-        getOrderBy(sort, order),
-        { id: "asc" },
-      ],
+      orderBy: [getOrderBy(sort, order), { id: "asc" }],
 
       // 跳过前面已经显示的数据
       skip: (page - 1) * pageSize,
@@ -182,18 +178,12 @@ async function assertCanManageUser(
   }
 
   // 目标账号拥有超级管理员角色，普通管理员不能管理
-  if (
-    target.roles.some(
-      (item) => item.role.code === SUPER_ADMIN,
-    )
-  ) {
+  if (target.roles.some((item) => item.role.code === SUPER_ADMIN)) {
     throw new ProtectedUserScopeError();
   }
 
   const targetPermissions = target.roles.flatMap((item) =>
-    item.role.permissions.map(
-      (permission) => permission.permission,
-    ),
+    item.role.permissions.map((permission) => permission.permission),
   );
 
   // 目标账号权限超出当前操作人范围
@@ -218,10 +208,7 @@ export class CredentialAccountNotFoundError extends Error {
   }
 }
 // 创建用户
-export async function createUser(
-  values: CreateUserValues,
-  actor: AuditActor
-) {
+export async function createUser(values: CreateUserValues, actor: AuditActor) {
   // 必须拥有创建用户权限
   await assertPermission("user:create");
 
@@ -295,7 +282,7 @@ export async function createUser(
 export async function updateUser(
   userId: string,
   values: UpdateUserValues,
-  actor: AuditActor
+  actor: AuditActor,
 ) {
   // 必须拥有修改用户权限
   await assertPermission("user:update");
@@ -325,10 +312,7 @@ export async function updateUser(
       };
 
       // 禁用账号时，不能禁用最后一名启用的超级管理员
-      if (
-        after.status !== "active" &&
-        before.status === "active"
-      ) {
+      if (after.status !== "active" && before.status === "active") {
         await assertNotLastActiveSuperAdmin(tx, userId);
       }
 
@@ -371,7 +355,7 @@ export async function updateUser(
 export async function resetUserPassword(
   userId: string,
   password: string,
-  actor: AuditActor
+  actor: AuditActor,
 ) {
   // 必须拥有重置密码权限
   await assertPermission("user:reset_password");
@@ -425,10 +409,7 @@ export async function resetUserPassword(
 }
 
 // 管理员删除用户
-export async function deleteUser(
-  userId: string,
-  actor: AuditActor
-) {
+export async function deleteUser(userId: string, actor: AuditActor) {
   // 必须拥有删除用户权限
   await assertPermission("user:delete");
 
@@ -448,6 +429,16 @@ export async function deleteUser(
 
       // 不能删除最后一名启用的超级管理员
       await assertNotLastActiveSuperAdmin(tx, userId);
+
+      const customerCount = await prisma.customer.count({
+        where: {
+          ownerId: userId,
+        },
+      });
+
+      if (customerCount > 0) {
+        throw new Error("该用户仍负责客户，请先转交名下客户");
+      }
 
       await tx.user.delete({
         where: { id: userId },
@@ -473,7 +464,7 @@ export async function deleteUser(
 export async function changeUserStatus(
   userId: string,
   status: "active" | "disabled",
-  actor: AuditActor
+  actor: AuditActor,
 ) {
   // 必须拥有修改账号状态权限
   await assertPermission("user:change_status");
@@ -501,8 +492,7 @@ export async function changeUserStatus(
       }
 
       // 数据库中的空状态也按照禁用处理
-      const currentStatus =
-        user.status === "active" ? "active" : "disabled";
+      const currentStatus = user.status === "active" ? "active" : "disabled";
 
       // 如果状态没有发生变化，不需要重复更新和记录审计
       if (currentStatus === status) {
@@ -530,10 +520,7 @@ export async function changeUserStatus(
 
       // 写入审计日志
       await writeAuditLog(tx, actor, {
-        action:
-          status === "active"
-            ? "user.enable"
-            : "user.disable",
+        action: status === "active" ? "user.enable" : "user.disable",
         targetType: "user",
         targetId: userId,
         targetLabel: `${user.name} (${user.email})`,
