@@ -153,6 +153,12 @@ export async function listCustomers(params: CustomerListParams) {
             phone: true,
           },
         },
+        // 客户创建人
+        createdBy: {
+          select: {
+            name: true,
+          },
+        },
       },
     }),
 
@@ -170,6 +176,7 @@ export async function listCustomers(params: CustomerListParams) {
       ownerId: row.ownerId,
       ownerName: row.owner?.name ?? null,
       ownerPhone: row.owner?.phone ?? null,
+      createdByName: row.createdBy?.name ?? null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     })) satisfies CustomerListRow[],
@@ -328,16 +335,10 @@ export async function updateCustomer(
   const access = await getAccess();
 
   // 获取客户数据范围
-  const dataScope = await getDataScope(
-    "customer",
-    "customer:read",
-  );
+  const dataScope = await getDataScope("customer", "customer:read");
 
   // SELF 范围不能把客户分配给其他人
-  if (
-    dataScope !== "ALL" &&
-    values.ownerId !== access.user.id
-  ) {
+  if (dataScope !== "ALL" && values.ownerId !== access.user.id) {
     throw new CustomerOwnerScopeError();
   }
 
@@ -389,9 +390,9 @@ export async function updateCustomer(
       };
 
       // 找出发生变化的字段
-      const changed = (
-        ["name", "phone", "source", "ownerId"] as const
-      ).filter((key) => before[key] !== after[key]);
+      const changed = (["name", "phone", "source", "ownerId"] as const).filter(
+        (key) => before[key] !== after[key],
+      );
 
       // 没有变化，不需要更新和记录审计
       if (changed.length === 0) {

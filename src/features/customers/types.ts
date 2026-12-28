@@ -9,7 +9,8 @@ export type CustomerListRow = {
   ownerId: string | null;
   ownerName: string | null;
   ownerPhone: string | null;
-
+  // 客户创建人
+  createdByName: string | null;
   createdAt: Date;
   updatedAt: Date;
 };

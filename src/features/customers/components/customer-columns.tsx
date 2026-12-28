@@ -2,20 +2,14 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  Pencil,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Eye, Pencil } from "lucide-react";
 
+import { createActionsColumn } from "@/components/data-table/actions-column";
 import { Button } from "@/components/ui/button";
 
 import { formatDateTime } from "@/lib/format-date";
 
-import {
-  getCustomerSourceLabel,
-} from "../constants";
+import { getCustomerSourceLabel } from "../constants";
 
 import type { CustomerListRow } from "../types";
 
@@ -52,36 +46,35 @@ function SortableHeader({
   );
 }
 
+type CustomerColumnOptions = {
+  onView: (customer: CustomerListRow) => void;
+  onEdit: (customer: CustomerListRow) => void;
+  canUpdate: boolean;
+};
+
 // 创建客户列表列定义
-export function createCustomerColumns(
-  onEdit?: (customer: CustomerListRow) => void,
-  canUpdate = false,
-):
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ColumnDef<any, CustomerListRow>[] {
+export function createCustomerColumns({
+  onView,
+  onEdit,
+  canUpdate,
+}: CustomerColumnOptions): // eslint-disable-next-line @typescript-eslint/no-explicit-any
+ColumnDef<any, CustomerListRow>[] {
   return [
     {
       accessorKey: "id",
       header: "客户编号",
       cell: ({ row }) => (
-        <span className="font-mono text-sm">
-          {row.original.id}
-        </span>
+        <span className="font-mono text-sm">{row.original.id}</span>
       ),
     },
 
     {
       accessorKey: "name",
       header: ({ column }) => (
-        <SortableHeader
-          column={column}
-          title="客户姓名"
-        />
+        <SortableHeader column={column} title="客户姓名" />
       ),
       cell: ({ row }) => (
-        <span className="font-medium">
-          {row.original.name}
-        </span>
+        <span className="font-medium">{row.original.name}</span>
       ),
     },
 
@@ -105,19 +98,14 @@ export function createCustomerColumns(
       accessorKey: "ownerName",
       header: "客户负责人",
       cell: ({ row }) => (
-        <span className="text-sm">
-          {row.original.ownerName || "未分配"}
-        </span>
+        <span className="text-sm">{row.original.ownerName || "未分配"}</span>
       ),
     },
 
     {
       accessorKey: "createdAt",
       header: ({ column }) => (
-        <SortableHeader
-          column={column}
-          title="创建时间"
-        />
+        <SortableHeader column={column} title="创建时间" />
       ),
       cell: ({ row }) => (
         <span className="text-sm text-muted-foreground">
@@ -126,25 +114,18 @@ export function createCustomerColumns(
       ),
     },
 
-    {
-      id: "actions",
-      header: "操作",
-      cell: ({ row }) => {
-        if (!canUpdate || !onEdit) {
-          return null;
-        }
-
-        return (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onEdit(row.original)}
-          >
-            <Pencil className="mr-1 size-4" />
-            编辑
-          </Button>
-        );
+    createActionsColumn<CustomerListRow>([
+      {
+        label: "查看",
+        icon: Eye,
+        onClick: onView,
       },
-    },
+      {
+        label: "编辑",
+        icon: Pencil,
+        onClick: onEdit,
+        hidden: !canUpdate,
+      },
+    ]),
   ];
 }
