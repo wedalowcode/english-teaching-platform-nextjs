@@ -29,6 +29,7 @@ import {
   CustomerOwnerScopeError,
   CustomerOwnerUnavailableError,
   CustomerNotFoundError,
+  CustomerHasFollowUpsError,
 } from "./errors";
 
 import { CUSTOMER_SOURCE_LABELS } from "./constants";
@@ -426,6 +427,82 @@ export async function updateCustomer(
             phone: after.phone,
             source: after.source,
             ownerId: after.ownerId,
+          },
+        },
+      });
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    },
+  );
+}
+
+// 删除客户
+export async function deleteCustomer(
+  customerId: string,
+  actor: AuditActor,
+) {
+  // 必须拥有删除客户权限
+  await assertPermission("customer:delete");
+
+  // 获取当前用户的数据范围
+  const scopeWhere = await getCustomerScopeWhere();
+
+  // 客户删除和审计日志放在同一个事务中
+  await prisma.$transaction(
+    async (tx) => {
+      // 查询客户，并检查数据范围
+      const customer = await tx.customer.findFirst({
+        where: {
+          id: BigInt(customerId),
+          ...scopeWhere,
+        },
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          source: true,
+          ownerId: true,
+          createdById: true,
+        },
+      });
+
+      if (!customer) {
+        throw new CustomerNotFoundError();
+      }
+
+      // 检查客户是否存在跟进记录
+      const followUpCount = await tx.customerFollowUp.count({
+        where: {
+          customerId: customer.id,
+        },
+      });
+
+      if (followUpCount > 0) {
+        throw new CustomerHasFollowUpsError();
+      }
+
+      // 删除客户
+      await tx.customer.delete({
+        where: {
+          id: customer.id,
+        },
+      });
+
+      // 写入审计日志
+      await writeAuditLog(tx, actor, {
+        action: "customer.delete",
+        targetType: "customer",
+        targetId: customer.id.toString(),
+        targetLabel: customer.name,
+        details: {
+          operation: "physical_delete",
+          snapshot: {
+            name: customer.name,
+            phone: customer.phone,
+            source: customer.source,
+            ownerId: customer.ownerId,
+            createdById: customer.createdById,
           },
         },
       });

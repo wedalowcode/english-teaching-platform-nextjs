@@ -14,23 +14,14 @@ import { requireUser } from "@/features/auth/session";
 
 import { CustomerTable } from "@/features/customers/components/customer-table";
 
-import {
-  customerListParamsSchema,
-} from "@/features/customers/schema";
+import { customerListParamsSchema } from "@/features/customers/schema";
 
-import {
-  listCustomers,
-} from "@/features/customers/service";
+import { listCustomers } from "@/features/customers/service";
 
-import {
-  can,
-  requirePermission,
-} from "@/features/permissions/access";
+import { can, requirePermission } from "@/features/permissions/access";
 
 type CustomersPageProps = {
-  searchParams: Promise<
-    Record<string, string | string[] | undefined>
-  >;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 // 页面需要实时查询数据库
@@ -49,7 +40,7 @@ export default async function CustomersPage({
   const canCreate = await can("customer:create");
 
   const canUpdate = await can("customer:update");
-
+  const canDelete = await can("customer:delete");
   // 读取 URL 参数
   const rawParams = await searchParams;
 
@@ -62,16 +53,10 @@ export default async function CustomersPage({
     : customerListParamsSchema.parse({});
 
   // 查询客户列表
-  const {
-    rows,
-    total,
-  } = await listCustomers(params);
+  const { rows, total } = await listCustomers(params);
 
   // 计算总页数
-  const totalPages = Math.max(
-    1,
-    Math.ceil(total / params.pageSize),
-  );
+  const totalPages = Math.max(1, Math.ceil(total / params.pageSize));
 
   // 当前页超过总页数时修正 URL
   if (params.page > totalPages) {
@@ -95,13 +80,9 @@ export default async function CustomersPage({
 
   return (
     <PageContainer>
-      
-
       <Card>
         <CardHeader>
-          <CardTitle>
-            客户列表
-          </CardTitle>
+          <CardTitle>客户列表</CardTitle>
 
           <CardDescription>
             当前符合查询条件的客户共 {total} 位。
@@ -120,6 +101,7 @@ export default async function CustomersPage({
             }}
             canCreate={canCreate}
             canUpdate={canUpdate}
+            canDelete={canDelete}
           />
         </CardContent>
       </Card>

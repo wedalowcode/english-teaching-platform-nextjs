@@ -21,3 +21,11 @@ export class CustomerNotFoundError extends Error {
     this.name = "CustomerNotFoundError";
   }
 }
+
+// 客户存在跟进记录，不能删除
+export class CustomerHasFollowUpsError extends Error {
+  constructor() {
+    super("该客户存在跟进记录，无法删除");
+    this.name = "CustomerHasFollowUpsError";
+  }
+}

@@ -2,7 +2,14 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 
-import { ArrowDown, ArrowUp, ArrowUpDown, Eye, Pencil } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Eye,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 
 import { createActionsColumn } from "@/components/data-table/actions-column";
 import { Button } from "@/components/ui/button";
@@ -49,6 +56,8 @@ function SortableHeader({
 type CustomerColumnOptions = {
   onView: (customer: CustomerListRow) => void;
   onEdit: (customer: CustomerListRow) => void;
+  onDelete: (customer: CustomerListRow) => void;
+  canDelete: boolean;
   canUpdate: boolean;
 };
 
@@ -56,7 +65,9 @@ type CustomerColumnOptions = {
 export function createCustomerColumns({
   onView,
   onEdit,
+  onDelete,
   canUpdate,
+  canDelete,
 }: CustomerColumnOptions): // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ColumnDef<any, CustomerListRow>[] {
   return [
@@ -121,10 +132,18 @@ ColumnDef<any, CustomerListRow>[] {
         onClick: onView,
       },
       {
-        label: "编辑",
+        label: "修改",
         icon: Pencil,
         onClick: onEdit,
         hidden: !canUpdate,
+      },
+      {
+        label: "删除",
+        icon: Trash2,
+        onClick: onDelete,
+        hidden: !canDelete,
+        more: true,
+        destructive: true,
       },
     ]),
   ];

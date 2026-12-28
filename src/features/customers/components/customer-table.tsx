@@ -19,7 +19,7 @@ import type { CustomerListParams } from "../schema";
 import type { CustomerListRow, CustomerOwnerOption } from "../types";
 import { createCustomerColumns } from "./customer-columns";
 import { CustomerFormDialog } from "./customer-form-dialog";
-
+import { DeleteCustomerDialog } from "./delete-customer-dialog";
 type CustomerTableProps = {
   rows: CustomerListRow[];
   total: number;
@@ -28,6 +28,7 @@ type CustomerTableProps = {
   currentUser: CustomerOwnerOption;
   canCreate: boolean;
   canUpdate: boolean;
+  canDelete: boolean;
 };
 
 export function CustomerTable({
@@ -37,6 +38,7 @@ export function CustomerTable({
   currentUser,
   canCreate,
   canUpdate,
+  canDelete,
 }: CustomerTableProps) {
   // 新增/编辑弹窗：form.row 为 null 表示新增
   const form = useRowDialog<CustomerListRow>();
@@ -46,18 +48,20 @@ export function CustomerTable({
 
   const showView = view.show;
   const showForm = form.show;
-
+  // 删除客户弹窗
+  const remove = useRowDialog<CustomerListRow>();
   // 创建列定义
   const columns = useMemo(
     () =>
       createCustomerColumns({
         onView: showView,
         onEdit: showForm,
+        onDelete: remove.show,
         canUpdate,
+        canDelete,
       }),
-    [showView, showForm, canUpdate],
+    [showView, showForm, remove.show, canUpdate, canDelete],
   );
-
   // 服务端分页、排序与查询参数同步
   const table = useServerTable({
     rows,
@@ -120,6 +124,11 @@ export function CustomerTable({
           ]}
         />
       )}
+      <DeleteCustomerDialog
+        customer={remove.row}
+        open={remove.open}
+        onOpenChange={remove.onOpenChange}
+      />
     </div>
   );
 }
