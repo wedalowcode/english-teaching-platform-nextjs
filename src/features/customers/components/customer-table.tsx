@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 
+import { Plus } from "lucide-react";
+
 import {
   rowPaginationFeature,
   rowSortingFeature,
@@ -21,7 +23,8 @@ import { useTableUrlState } from "@/components/data-table/use-table-url-state";
 import { createCustomerColumns } from "./customer-columns";
 
 import type { CustomerListParams } from "../schema";
-import type { CustomerListRow } from "../types";
+import type { CustomerListRow,CustomerOwnerOption } from "../types";
+import { CustomerCreateDialog } from "./customer-create-dialog";
 
 // 显式启用分页和排序特性
 const features = tableFeatures({
@@ -33,15 +36,23 @@ type CustomerTableProps = {
   rows: CustomerListRow[];
   total: number;
   params: CustomerListParams;
+
+  currentUser: CustomerOwnerOption;
+  canCreate: boolean;
 };
 
 export function CustomerTable({
   rows,
   total,
   params,
+  currentUser,
+  canCreate,
 }: CustomerTableProps) {
   // 搜索框状态
   const [search, setSearch] = useState(params.q);
+
+  // 新增客户弹窗是否打开
+  const [createOpen, setCreateOpen] = useState(false);
 
   // URL 参数变化时同步搜索框
   const [lastQuery, setLastQuery] = useState(params.q);
@@ -183,6 +194,22 @@ export function CustomerTable({
       <DataTable
         table={table}
         emptyMessage="没有找到符合条件的客户"
+        toolbar={
+          <div className="flex justify-end">
+            {canCreate && (
+              <Button onClick={() => setCreateOpen(true)}>
+                <Plus />
+                新增客户
+              </Button>
+            )}
+          </div>
+        }
+      />
+
+      <CustomerCreateDialog
+        currentUser={currentUser}
+        open={createOpen}
+        onOpenChange={setCreateOpen}
       />
 
       {/* 分页 */}

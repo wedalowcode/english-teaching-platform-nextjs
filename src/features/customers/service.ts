@@ -5,15 +5,32 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
 import {
+  assertPermission,
   getAccess,
   requirePermission,
 } from "@/features/permissions/access";
 
 import { getDataScope } from "@/features/permissions/data-scope";
 
-import type { CustomerListParams } from "./schema";
+import { writeAuditLog } from "@/features/audit/service";
 
-import type { CustomerListRow } from "./types";
+import type { AuditActor } from "@/features/audit/types";
+
+import type {
+  CreateCustomerValues,
+  CustomerOwnerSearchParams,
+  CustomerListParams
+} from "./schema";
+
+import type {
+  CustomerListRow,
+  CustomerOwnerOption,
+} from "./types";
+
+import {
+  CustomerOwnerScopeError,
+  CustomerOwnerUnavailableError,
+} from "./errors";
 
 import {
   CUSTOMER_SOURCE_LABELS,
@@ -177,4 +194,144 @@ export async function listCustomers(
 
     pageCount: Math.ceil(total / pageSize),
   };
+}
+
+// 搜索可作为客户负责人的用户
+export async function searchCustomerOwners(
+  params: CustomerOwnerSearchParams,
+): Promise<CustomerOwnerOption[]> {
+  // 必须拥有新增客户权限
+  await assertPermission("customer:create");
+
+  // 获取当前用户
+  const access = await getAccess();
+
+  // 获取客户数据范围
+  const dataScope = await getDataScope(
+    "customer",
+    "customer:read",
+  );
+
+  // 构造查询条件
+  const where: Prisma.UserWhereInput = {
+    status: "active",
+  };
+
+  // 只有 ALL 范围可以选择其他用户
+  if (dataScope !== "ALL") {
+    where.id = access.user.id;
+  }
+
+  // 根据姓名或手机号搜索
+  if (params.q) {
+    where.OR = [
+      {
+        name: {
+          contains: params.q,
+          mode: "insensitive",
+        },
+      },
+      {
+        phone: {
+          contains: params.q,
+        },
+      },
+    ];
+  }
+
+  const users = await prisma.user.findMany({
+    where,
+
+    orderBy: {
+      name: "asc",
+    },
+
+    take: 10,
+
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+    },
+  });
+
+  return users;
+}
+
+// 创建客户
+export async function createCustomer(
+  values: CreateCustomerValues,
+  actor: AuditActor,
+) {
+  // 必须拥有新增客户权限
+  await assertPermission("customer:create");
+
+  // 获取当前用户
+  const access = await getAccess();
+
+  // 获取客户数据范围
+  const dataScope = await getDataScope(
+    "customer",
+    "customer:read",
+  );
+
+  // SELF 范围不能把客户分配给其他人
+  if (
+    dataScope !== "ALL" &&
+    values.ownerId !== access.user.id
+  ) {
+    throw new CustomerOwnerScopeError();
+  }
+
+  // 清理电话号码中的空格
+  const phone = values.phone.replace(/\s+/g, "");
+
+  // 客户数据和审计日志放在同一个事务中
+  return prisma.$transaction(async (tx) => {
+    // 再次检查负责人是否存在且处于启用状态
+    const owner = await tx.user.findFirst({
+      where: {
+        id: values.ownerId,
+        status: "active",
+      },
+
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
+    if (!owner) {
+      throw new CustomerOwnerUnavailableError();
+    }
+
+    // 创建客户
+    const customer = await tx.customer.create({
+      data: {
+        name: values.name,
+        phone,
+        source: values.source,
+
+        // 当前负责人
+        ownerId: owner.id,
+
+        // 当前操作人是创建人
+        createdById: actor.id,
+      },
+    });
+
+    // 写入审计日志
+    await writeAuditLog(tx, actor, {
+      action: "customer.create",
+      targetType: "customer",
+      targetId: customer.id.toString(),
+      targetLabel: customer.name,
+      details: {
+        ownerId: owner.id,
+        ownerName: owner.name,
+      },
+    });
+
+    return customer;
+  });
 }

@@ -16,3 +16,10 @@ export type CustomerListRow = {
 
   updatedAt: Date;
 };
+
+// 客户负责人候选项
+export type CustomerOwnerOption = {
+  id: string;
+  name: string;
+  phone: string | null;
+};

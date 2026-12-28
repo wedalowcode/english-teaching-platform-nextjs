@@ -10,6 +10,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+import { requireUser } from "@/features/auth/session";
+
 import { CustomerTable } from "@/features/customers/components/customer-table";
 
 import {
@@ -21,6 +23,7 @@ import {
 } from "@/features/customers/service";
 
 import {
+  can,
   requirePermission,
 } from "@/features/permissions/access";
 
@@ -38,6 +41,12 @@ export default async function CustomersPage({
 }: CustomersPageProps) {
   // 检查客户查看权限
   await requirePermission("customer:read");
+
+  // 获取当前登录用户
+  const currentUser = await requireUser();
+
+  // 判断是否有新增客户权限
+  const canCreate = await can("customer:create");
 
   // 读取 URL 参数
   const rawParams = await searchParams;
@@ -102,6 +111,12 @@ export default async function CustomersPage({
             rows={rows}
             total={total}
             params={params}
+            currentUser={{
+              id: currentUser.id,
+              name: currentUser.name,
+              phone: null,
+            }}
+            canCreate={canCreate}
           />
         </CardContent>
       </Card>

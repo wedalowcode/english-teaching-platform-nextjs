@@ -36,3 +36,56 @@ export const customerListParamsSchema = z.object({
 export type CustomerListParams = z.infer<
   typeof customerListParamsSchema
 >;
+
+// 新增客户表单校验
+export const createCustomerSchema = z.object({
+  // 客户姓名
+  name: z
+    .string()
+    .trim()
+    .min(2, "客户姓名至少需要2个字符")
+    .max(50, "客户姓名不能超过50个字符"),
+
+  // 联系电话
+  phone: z
+    .string()
+    .trim()
+    .min(1, "请输入联系电话")
+    .max(20, "联系电话不能超过20个字符")
+    .regex(
+      /^[0-9+\-() ]+$/,
+      "联系电话只能包含数字、空格、加号、括号和连字符",
+    )
+    .refine(
+      (value) => (value.match(/[0-9]/g)?.length ?? 0) >= 7,
+      "联系电话至少需要7位数字",
+    ),
+
+  // 客户来源
+  source: z.enum([
+    "douyin",
+    "wechat_video",
+    "referral",
+    "other",
+  ]),
+
+  // 客户负责人
+  ownerId: z
+    .string()
+    .min(1, "请选择客户负责人"),
+});
+
+// 负责人搜索参数，关键字为空时返回默认候选人
+export const customerOwnerSearchSchema = z.object({
+  q: z.string().trim().max(50),
+});
+
+// 推导新增客户表单类型
+export type CreateCustomerValues = z.infer<
+  typeof createCustomerSchema
+>;
+
+// 推导负责人搜索参数类型
+export type CustomerOwnerSearchParams = z.infer<
+  typeof customerOwnerSearchSchema
+>;

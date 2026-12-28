@@ -74,6 +74,10 @@ export const PERMISSION_GROUPS = [
         code: "customer:read",
         label: "查看客户",
       },
+      {
+        code: "customer:create",
+        label: "新增客户",
+      },
     ],
   },
 ] as const;

@@ -22,14 +22,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 
 import { PERMISSION_GROUPS } from "@/features/permissions/constants";
 
@@ -250,8 +243,27 @@ export function RolePermissionForm({
     router.push("/admin/roles");
   }
 
+  // 修改某个业务模块的数据范围
+  function handleScopeChange(resource: DataResource, scope: DataScope) {
+    if (!editable || saving) {
+      return;
+    }
+
+    setSelectedDataScopes((current) => {
+      const exists = current.some((item) => item.resource === resource);
+
+      if (exists) {
+        return current.map((item) =>
+          item.resource === resource ? { ...item, scope } : item,
+        );
+      }
+
+      return [...current, { resource, scope }];
+    });
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* 页面标题和操作 */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -299,133 +311,107 @@ export function RolePermissionForm({
         </Alert>
       )}
 
-      {/* 权限分组 */}
-      <div className="space-y-4">
+      {/* 权限列表：每个模块一行 */}
+      <Card className="gap-0 divide-y py-0">
         {PERMISSION_GROUPS.map((group) => {
           const codes = group.permissions.map((item) => item.code);
 
-          // 系统角色展示全部选中
           const selectedCount = readOnly
             ? codes.length
             : codes.filter((code) => selectedPermissions.has(code)).length;
 
           const allSelected = selectedCount === codes.length;
+          const partiallySelected = selectedCount > 0 && !allSelected;
 
-          const partiallySelected =
-            selectedCount > 0 && selectedCount < codes.length;
-
-          return (
-            <Card key={group.label}>
-              <CardHeader>
-                <CardTitle>{group.label}</CardTitle>
-
-                <CardDescription>
-                  已选 {selectedCount} / {codes.length}
-                </CardDescription>
-
-                <CardAction>
-                  <Label className="flex items-center gap-2">
-                    <Checkbox
-                      checked={allSelected}
-                      indeterminate={partiallySelected}
-                      disabled={!editable || saving}
-                      onCheckedChange={(checked) =>
-                        handleToggleGroup(group.permissions, checked)
-                      }
-                    />
-                    全选
-                  </Label>
-                </CardAction>
-              </CardHeader>
-
-              <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {group.permissions.map((permission) => (
-                  <Label
-                    key={permission.code}
-                    className="flex items-center gap-2"
-                  >
-                    <Checkbox
-                      checked={
-                        readOnly || selectedPermissions.has(permission.code)
-                      }
-                      disabled={!editable || saving}
-                      onCheckedChange={(checked) =>
-                        handleTogglePermission(permission.code, checked)
-                      }
-                    />
-
-                    {permission.label}
-                  </Label>
-                ))}
-              </CardContent>
-            </Card>
+          // 按权限编码前缀匹配数据范围，例如 customer:read 对应 customer
+          const scopeResource = DATA_SCOPE_RESOURCES.find((item) =>
+            codes.some((code) => code.startsWith(`${item.resource}:`)),
           );
-        })}
-      </div>
 
-      {/* 数据范围 */}
-      <div className="space-y-4">
-        {DATA_SCOPE_RESOURCES.map((resource) => {
-          const currentScope =
-            selectedDataScopes.find(
-              (item) => item.resource === resource.resource,
-            )?.scope ?? "SELF";
+          // 系统角色固定显示全部
+          const currentScope = readOnly
+            ? "ALL"
+            : (selectedDataScopes.find(
+                (item) => item.resource === scopeResource?.resource,
+              )?.scope ?? "SELF");
 
           return (
-            <Card key={resource.resource}>
-              <CardHeader>
-                <CardTitle>{resource.label}</CardTitle>
-
-                <CardDescription>
-                  配置该角色在此业务模块中的数据访问范围。
-                </CardDescription>
-              </CardHeader>
-
-              <CardContent>
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <Label htmlFor={`scope-${resource.resource}`}>数据范围</Label>
-
-                  <select
-                    id={`scope-${resource.resource}`}
-                    value={currentScope}
+            <div
+              key={group.label}
+              className="grid gap-3 px-5 py-4 md:grid-cols-[180px_1fr]"
+            >
+              {/* 左侧：模块名和全选 */}
+              <div>
+                <Label className="flex items-center gap-2 font-semibold">
+                  <Checkbox
+                    checked={allSelected}
+                    indeterminate={partiallySelected}
                     disabled={!editable || saving}
-                    onChange={(event) => {
-                      const scope = event.target.value as DataScope;
+                    onCheckedChange={(checked) =>
+                      handleToggleGroup(group.permissions, checked)
+                    }
+                  />
+                  {group.label}
+                </Label>
 
-                      setSelectedDataScopes((current) => {
-                        const exists = current.some(
-                          (item) => item.resource === resource.resource,
-                        );
+                <p className="mt-1 pl-6 text-xs text-muted-foreground">
+                  已选 {selectedCount} / {codes.length}
+                </p>
+              </div>
 
-                        if (exists) {
-                          return current.map((item) =>
-                            item.resource === resource.resource
-                              ? { ...item, scope }
-                              : item,
-                          );
+              {/* 右侧：权限项和数据范围 */}
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  {group.permissions.map((permission) => (
+                    <Label
+                      key={permission.code}
+                      className="flex items-center gap-2 font-normal"
+                    >
+                      <Checkbox
+                        checked={
+                          readOnly || selectedPermissions.has(permission.code)
                         }
-
-                        return [
-                          ...current,
-                          {
-                            resource: resource.resource,
-                            scope,
-                          },
-                        ];
-                      });
-                    }}
-                    className="h-9 w-full rounded-md border bg-background px-3 text-sm sm:w-48"
-                  >
-                    <option value="SELF">仅本人</option>
-
-                    <option value="ALL">全部</option>
-                  </select>
+                        disabled={!editable || saving}
+                        onCheckedChange={(checked) =>
+                          handleTogglePermission(permission.code, checked)
+                        }
+                      />
+                      {permission.label}
+                    </Label>
+                  ))}
                 </div>
-              </CardContent>
-            </Card>
+
+                {scopeResource && (
+                  <div className="flex items-center gap-2 border-t border-dashed pt-3">
+                    <Label
+                      htmlFor={`scope-${scopeResource.resource}`}
+                      className="font-normal text-muted-foreground"
+                    >
+                      数据范围
+                    </Label>
+
+                    <select
+                      id={`scope-${scopeResource.resource}`}
+                      value={currentScope}
+                      disabled={!editable || saving}
+                      onChange={(event) =>
+                        handleScopeChange(
+                          scopeResource.resource,
+                          event.target.value as DataScope,
+                        )
+                      }
+                      className="h-8 w-32 rounded-md border bg-background px-2 text-sm disabled:opacity-50"
+                    >
+                      <option value="SELF">仅本人</option>
+                      <option value="ALL">全部</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+            </div>
           );
         })}
-      </div>
+      </Card>
 
       {/* 离开页面确认 */}
       <AlertDialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
@@ -434,7 +420,7 @@ export function RolePermissionForm({
             <AlertDialogTitle>放弃未保存的修改？</AlertDialogTitle>
 
             <AlertDialogDescription>
-              当前页面存在尚未保存的权限修改。 如果离开页面，这些修改将会丢失。
+              当前页面存在尚未保存的权限修改。如果离开页面，这些修改将会丢失。
             </AlertDialogDescription>
           </AlertDialogHeader>
 
