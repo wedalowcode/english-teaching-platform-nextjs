@@ -13,3 +13,11 @@ export class CustomerOwnerScopeError extends Error {
     this.name = "CustomerOwnerScopeError";
   }
 }
+
+// 客户不存在，或者不在当前用户的数据范围内
+export class CustomerNotFoundError extends Error {
+  constructor() {
+    super("客户不存在或无权修改，请刷新列表");
+    this.name = "CustomerNotFoundError";
+  }
+}

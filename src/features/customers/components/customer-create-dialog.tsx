@@ -18,15 +18,13 @@ import { SelectField } from "@/components/form/fields/select-field";
 
 import type { CustomerOwnerOption } from "../types";
 
-import {
-  createCustomerSchema,
-  type CreateCustomerValues,
-} from "../schema";
+import { createCustomerSchema, type CreateCustomerValues } from "../schema";
 
 import { createCustomerAction } from "../actions";
 
-import { CustomerOwnerField } from "./customer-owner-field";
+import { UserSelectField } from "@/features/users/components/user-select-field";
 
+import { searchCustomerOwnersAction } from "../actions";
 type CustomerCreateDialogProps = {
   currentUser: CustomerOwnerOption;
   open: boolean;
@@ -52,16 +50,11 @@ export function CustomerCreateDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange}>
       {open && (
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>
-              新增客户
-            </DialogTitle>
+            <DialogTitle>新增客户</DialogTitle>
 
             <DialogDescription>
               填写客户基本信息，并指定负责人员。
@@ -117,10 +110,14 @@ export function CustomerCreateDialog({
               ]}
             />
 
-            <CustomerOwnerField<CreateCustomerValues>
+            <UserSelectField<CreateCustomerValues>
               name="ownerId"
               label="客户负责人"
-              currentUser={currentUser}
+              required
+              initialUser={currentUser}
+              onSearch={(q) =>
+                searchCustomerOwnersAction({ q }, "customer:create")
+              }
             />
           </AppForm>
         </DialogContent>

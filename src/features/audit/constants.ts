@@ -19,6 +19,7 @@ export const AUDIT_ACTION_VALUES = [
   "role.permission.update",
   "role.data_scope.update",
   "customer.create",
+  "customer.update",
 ] as const satisfies readonly AuditAction[];
 
 // 操作类型显示名称
@@ -40,6 +41,7 @@ export const AUDIT_ACTION_LABELS: Record<
   "role.permission.update": "调整角色权限",
   "role.data_scope.update": "调整数据范围",
   "customer.create": "创建客户",
+  "customer.update": "修改客户",
 };
 
 // 操作结果显示名称

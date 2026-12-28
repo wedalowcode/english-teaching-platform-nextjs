@@ -6,42 +6,42 @@ import { requireUser } from "@/features/auth/session";
 
 import { getAuditActor } from "@/features/audit/context";
 
-import {
-  can,
-  PermissionDeniedError,
-} from "@/features/permissions/access";
+import { can, PermissionDeniedError } from "@/features/permissions/access";
 
 import { getFieldErrors } from "@/lib/form-errors";
 import { prismaCode } from "@/lib/prisma-error";
 
 import type { ActionResult } from "@/components/form/types";
 
-import {
-  createCustomer,
-  searchCustomerOwners,
-} from "./service";
+import { createCustomer, searchCustomerOwners, updateCustomer } from "./service";
 
 import {
   CustomerOwnerScopeError,
   CustomerOwnerUnavailableError,
+  CustomerNotFoundError,
 } from "./errors";
 
-import {
-  createCustomerSchema,
-  customerOwnerSearchSchema,
-} from "./schema";
+import { createCustomerSchema, customerOwnerSearchSchema, updateCustomerSchema } from "./schema";
 
 import type { CustomerOwnerOption } from "./types";
 
 // 搜索负责人
 export async function searchCustomerOwnersAction(
   input: unknown,
+  permission: "customer:create" | "customer:update" = "customer:create",
 ): Promise<ActionResult<CustomerOwnerOption[]>> {
   // 验证登录状态
   await requireUser();
 
   // 检查新增客户权限
-  if (!(await can("customer:create"))) {
+  if (permission !== "customer:create" && permission !== "customer:update") {
+    return {
+      success: false,
+      message: "无效的操作类型",
+    };
+  }
+
+  if (!(await can(permission))) {
     return {
       success: false,
       message: "无权执行此操作",
@@ -60,8 +60,7 @@ export async function searchCustomerOwnersAction(
   }
 
   try {
-    const users = await searchCustomerOwners(parsed.data);
-
+    const users = await searchCustomerOwners(parsed.data, permission);
     return {
       success: true,
       data: users,
@@ -161,6 +160,113 @@ export async function createCustomerAction(
     return {
       success: false,
       message: "创建客户失败，请稍后重试",
+    };
+  }
+}
+
+// 修改客户
+export async function updateCustomerAction(
+  customerId: string,
+  input: unknown,
+): Promise<ActionResult> {
+  // 验证登录状态
+  const currentUser = await requireUser();
+
+  // 检查修改客户权限
+  if (!(await can("customer:update"))) {
+    return {
+      success: false,
+      message: "无权执行此操作",
+    };
+  }
+
+  // 校验客户 ID
+  if (!/^\d+$/.test(customerId)) {
+    return {
+      success: false,
+      message: "客户编号不正确",
+    };
+  }
+
+  // 校验表单数据
+  const parsed = updateCustomerSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: "提交的数据不正确",
+      fieldErrors: getFieldErrors(parsed.error),
+    };
+  }
+
+  try {
+    const actor = await getAuditActor(currentUser);
+
+    await updateCustomer(
+      customerId,
+      parsed.data,
+      actor,
+    );
+
+    revalidatePath("/admin/customers");
+
+    return {
+      success: true,
+      message: "客户修改成功",
+    };
+  } catch (error) {
+    if (error instanceof PermissionDeniedError) {
+      return {
+        success: false,
+        message: "无权执行此操作",
+      };
+    }
+
+    if (error instanceof CustomerNotFoundError) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    }
+
+    if (error instanceof CustomerOwnerScopeError) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    }
+
+    if (error instanceof CustomerOwnerUnavailableError) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    }
+
+    const code = prismaCode(error);
+
+    console.error("updateCustomerAction failed", {
+      customerId,
+      code,
+    });
+
+    if (code === "P2034") {
+      return {
+        success: false,
+        message: "操作冲突，请稍后重试",
+      };
+    }
+
+    if (code === "P2025") {
+      return {
+        success: false,
+        message: "客户不存在或已被删除，请刷新列表",
+      };
+    }
+
+    return {
+      success: false,
+      message: "修改客户失败，请稍后重试",
     };
   }
 }

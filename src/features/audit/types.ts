@@ -12,7 +12,8 @@ export type AuditAction =
   | "role.member.remove"
   | "role.permission.update"
   | "role.data_scope.update"
-  | "customer.create";
+  | "customer.create"
+  | "customer.update";
 
 export type AuditOutcome =
   | "success"

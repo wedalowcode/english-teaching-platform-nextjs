@@ -1,19 +1,16 @@
 // 客户列表数据类型
 export type CustomerListRow = {
-  // BigInt 转换为字符串后传给客户端
   id: string;
-
   name: string;
-
   phone: string;
-
   source: string | null;
 
   // 客户负责人
+  ownerId: string | null;
   ownerName: string | null;
+  ownerPhone: string | null;
 
   createdAt: Date;
-
   updatedAt: Date;
 };
 

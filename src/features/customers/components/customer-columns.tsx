@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Pencil,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -52,7 +53,10 @@ function SortableHeader({
 }
 
 // 创建客户列表列定义
-export function createCustomerColumns():
+export function createCustomerColumns(
+  onEdit?: (customer: CustomerListRow) => void,
+  canUpdate = false,
+):
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ColumnDef<any, CustomerListRow>[] {
   return [
@@ -120,6 +124,27 @@ export function createCustomerColumns():
           {formatDateTime(row.original.createdAt)}
         </span>
       ),
+    },
+
+    {
+      id: "actions",
+      header: "操作",
+      cell: ({ row }) => {
+        if (!canUpdate || !onEdit) {
+          return null;
+        }
+
+        return (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onEdit(row.original)}
+          >
+            <Pencil className="mr-1 size-4" />
+            编辑
+          </Button>
+        );
+      },
     },
   ];
 }

@@ -19,30 +19,24 @@ import type { AuditActor } from "@/features/audit/types";
 import type {
   CreateCustomerValues,
   CustomerOwnerSearchParams,
-  CustomerListParams
+  CustomerListParams,
+  UpdateCustomerValues,
 } from "./schema";
 
-import type {
-  CustomerListRow,
-  CustomerOwnerOption,
-} from "./types";
+import type { CustomerListRow, CustomerOwnerOption } from "./types";
 
 import {
   CustomerOwnerScopeError,
   CustomerOwnerUnavailableError,
+  CustomerNotFoundError,
 } from "./errors";
 
-import {
-  CUSTOMER_SOURCE_LABELS,
-} from "./constants";
+import { CUSTOMER_SOURCE_LABELS } from "./constants";
 
 // 获取客户数据范围查询条件
 export async function getCustomerScopeWhere() {
   // 获取当前用户的数据范围
-  const dataScope = await getDataScope(
-    "customer",
-    "customer:read",
-  );
+  const dataScope = await getDataScope("customer", "customer:read");
 
   // 全部数据不需要增加负责人过滤条件
   if (dataScope === "ALL") {
@@ -77,19 +71,11 @@ function getOrderBy(
 }
 
 // 查询客户列表
-export async function listCustomers(
-  params: CustomerListParams,
-) {
+export async function listCustomers(params: CustomerListParams) {
   // 检查客户查看权限
   await requirePermission("customer:read");
 
-  const {
-    page,
-    pageSize,
-    q,
-    sort,
-    order,
-  } = params;
+  const { page, pageSize, q, sort, order } = params;
 
   // 获取当前用户的数据范围条件
   const scopeWhere = await getCustomerScopeWhere();
@@ -101,13 +87,10 @@ export async function listCustomers(
 
   if (q) {
     // 根据中文名称或来源编码匹配来源
-    const sourceCodes = Object.entries(
-      CUSTOMER_SOURCE_LABELS,
-    )
+    const sourceCodes = Object.entries(CUSTOMER_SOURCE_LABELS)
       .filter(([code, label]) => {
         return (
-          code.toLowerCase().includes(q.toLowerCase()) ||
-          label.includes(q)
+          code.toLowerCase().includes(q.toLowerCase()) || label.includes(q)
         );
       })
       .map(([code]) => code);
@@ -162,9 +145,12 @@ export async function listCustomers(
         updatedAt: true,
 
         // 查询负责人姓名
+        ownerId: true,
+
         owner: {
           select: {
             name: true,
+            phone: true,
           },
         },
       },
@@ -181,7 +167,9 @@ export async function listCustomers(
       name: row.name,
       phone: row.phone,
       source: row.source,
+      ownerId: row.ownerId,
       ownerName: row.owner?.name ?? null,
+      ownerPhone: row.owner?.phone ?? null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     })) satisfies CustomerListRow[],
@@ -199,18 +187,15 @@ export async function listCustomers(
 // 搜索可作为客户负责人的用户
 export async function searchCustomerOwners(
   params: CustomerOwnerSearchParams,
+  permission: "customer:create" | "customer:update" = "customer:create",
 ): Promise<CustomerOwnerOption[]> {
-  // 必须拥有新增客户权限
-  await assertPermission("customer:create");
+  await assertPermission(permission);
 
   // 获取当前用户
   const access = await getAccess();
 
   // 获取客户数据范围
-  const dataScope = await getDataScope(
-    "customer",
-    "customer:read",
-  );
+  const dataScope = await getDataScope("customer", "customer:read");
 
   // 构造查询条件
   const where: Prisma.UserWhereInput = {
@@ -270,16 +255,10 @@ export async function createCustomer(
   const access = await getAccess();
 
   // 获取客户数据范围
-  const dataScope = await getDataScope(
-    "customer",
-    "customer:read",
-  );
+  const dataScope = await getDataScope("customer", "customer:read");
 
   // SELF 范围不能把客户分配给其他人
-  if (
-    dataScope !== "ALL" &&
-    values.ownerId !== access.user.id
-  ) {
+  if (dataScope !== "ALL" && values.ownerId !== access.user.id) {
     throw new CustomerOwnerScopeError();
   }
 
@@ -334,4 +313,124 @@ export async function createCustomer(
 
     return customer;
   });
+}
+
+// 修改客户
+export async function updateCustomer(
+  customerId: string,
+  values: UpdateCustomerValues,
+  actor: AuditActor,
+) {
+  // 必须拥有修改客户权限
+  await assertPermission("customer:update");
+
+  // 获取当前用户
+  const access = await getAccess();
+
+  // 获取客户数据范围
+  const dataScope = await getDataScope(
+    "customer",
+    "customer:read",
+  );
+
+  // SELF 范围不能把客户分配给其他人
+  if (
+    dataScope !== "ALL" &&
+    values.ownerId !== access.user.id
+  ) {
+    throw new CustomerOwnerScopeError();
+  }
+
+  // 清理电话号码中的空格
+  const phone = values.phone.replace(/\s+/g, "");
+
+  await prisma.$transaction(
+    async (tx) => {
+      // 查询客户，并检查数据范围
+      const before = await tx.customer.findFirst({
+        where: {
+          id: BigInt(customerId),
+          ...(await getCustomerScopeWhere()),
+        },
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          source: true,
+          ownerId: true,
+        },
+      });
+
+      if (!before) {
+        throw new CustomerNotFoundError();
+      }
+
+      // 检查负责人是否存在且已启用
+      const owner = await tx.user.findFirst({
+        where: {
+          id: values.ownerId,
+          status: "active",
+        },
+        select: {
+          id: true,
+          name: true,
+        },
+      });
+
+      if (!owner) {
+        throw new CustomerOwnerUnavailableError();
+      }
+
+      const after = {
+        name: values.name,
+        phone,
+        source: values.source,
+        ownerId: owner.id,
+      };
+
+      // 找出发生变化的字段
+      const changed = (
+        ["name", "phone", "source", "ownerId"] as const
+      ).filter((key) => before[key] !== after[key]);
+
+      // 没有变化，不需要更新和记录审计
+      if (changed.length === 0) {
+        return;
+      }
+
+      // 更新客户
+      await tx.customer.update({
+        where: {
+          id: before.id,
+        },
+        data: after,
+      });
+
+      // 写入审计日志
+      await writeAuditLog(tx, actor, {
+        action: "customer.update",
+        targetType: "customer",
+        targetId: before.id.toString(),
+        targetLabel: after.name,
+        details: {
+          changed,
+          before: {
+            name: before.name,
+            phone: before.phone,
+            source: before.source,
+            ownerId: before.ownerId,
+          },
+          after: {
+            name: after.name,
+            phone: after.phone,
+            source: after.source,
+            ownerId: after.ownerId,
+          },
+        },
+      });
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    },
+  );
 }

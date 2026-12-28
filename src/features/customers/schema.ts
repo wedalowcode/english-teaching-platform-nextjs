@@ -89,3 +89,12 @@ export type CreateCustomerValues = z.infer<
 export type CustomerOwnerSearchParams = z.infer<
   typeof customerOwnerSearchSchema
 >;
+
+// 修改客户表单校验
+export const updateCustomerSchema =
+  createCustomerSchema;
+
+// 推导修改客户表单类型
+export type UpdateCustomerValues = z.infer<
+  typeof updateCustomerSchema
+>;

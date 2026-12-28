@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useCallback } from "react";
 
 import { Plus } from "lucide-react";
 
@@ -23,9 +23,9 @@ import { useTableUrlState } from "@/components/data-table/use-table-url-state";
 import { createCustomerColumns } from "./customer-columns";
 
 import type { CustomerListParams } from "../schema";
-import type { CustomerListRow,CustomerOwnerOption } from "../types";
+import type { CustomerListRow, CustomerOwnerOption } from "../types";
 import { CustomerCreateDialog } from "./customer-create-dialog";
-
+import { CustomerEditDialog } from "./customer-edit-dialog";
 // 显式启用分页和排序特性
 const features = tableFeatures({
   rowPaginationFeature,
@@ -39,6 +39,7 @@ type CustomerTableProps = {
 
   currentUser: CustomerOwnerOption;
   canCreate: boolean;
+  canUpdate: boolean;
 };
 
 export function CustomerTable({
@@ -47,6 +48,7 @@ export function CustomerTable({
   params,
   currentUser,
   canCreate,
+  canUpdate,
 }: CustomerTableProps) {
   // 搜索框状态
   const [search, setSearch] = useState(params.q);
@@ -63,7 +65,16 @@ export function CustomerTable({
   }
 
   const updateUrl = useTableUrlState();
+  const [editCustomer, setEditCustomer] = useState<CustomerListRow | null>(
+    null,
+  );
 
+  const [editOpen, setEditOpen] = useState(false);
+
+  const handleEdit = useCallback((customer: CustomerListRow) => {
+    setEditCustomer(customer);
+    setEditOpen(true);
+  }, []);
   // 点击查询
   function handleSearch() {
     updateUrl(
@@ -102,10 +113,9 @@ export function CustomerTable({
 
   // 创建列定义
   const columns = useMemo(
-    () => createCustomerColumns(),
-    [],
+    () => createCustomerColumns(handleEdit, canUpdate),
+    [handleEdit, canUpdate],
   );
-
   // 创建表格实例
   const table = useTable({
     features,
@@ -130,9 +140,7 @@ export function CustomerTable({
     // 分页变化时更新 URL
     onPaginationChange: (updater) => {
       const next =
-        typeof updater === "function"
-          ? updater(pagination)
-          : updater;
+        typeof updater === "function" ? updater(pagination) : updater;
 
       updateUrl({
         page: next.pageIndex + 1,
@@ -142,10 +150,7 @@ export function CustomerTable({
 
     // 排序变化时更新 URL
     onSortingChange: (updater) => {
-      const next =
-        typeof updater === "function"
-          ? updater(sorting)
-          : updater;
+      const next = typeof updater === "function" ? updater(sorting) : updater;
 
       const first = next[0];
 
@@ -177,14 +182,9 @@ export function CustomerTable({
         />
 
         <div className="flex items-center gap-2">
-          <Button onClick={handleSearch}>
-            查询
-          </Button>
+          <Button onClick={handleSearch}>查询</Button>
 
-          <Button
-            variant="outline"
-            onClick={handleReset}
-          >
+          <Button variant="outline" onClick={handleReset}>
             重置
           </Button>
         </div>
@@ -211,12 +211,15 @@ export function CustomerTable({
         open={createOpen}
         onOpenChange={setCreateOpen}
       />
-
-      {/* 分页 */}
-      <DataTablePagination
-        table={table}
-        totalRecords={total}
+      <CustomerEditDialog
+        key={editCustomer?.id ?? "empty"}
+        customer={editCustomer}
+        currentUser={currentUser}
+        open={editOpen}
+        onOpenChange={setEditOpen}
       />
+      {/* 分页 */}
+      <DataTablePagination table={table} totalRecords={total} />
     </div>
   );
 }

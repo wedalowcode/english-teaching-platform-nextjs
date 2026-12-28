@@ -48,6 +48,8 @@ export default async function CustomersPage({
   // 判断是否有新增客户权限
   const canCreate = await can("customer:create");
 
+  const canUpdate = await can("customer:update");
+
   // 读取 URL 参数
   const rawParams = await searchParams;
 
@@ -117,6 +119,7 @@ export default async function CustomersPage({
               phone: null,
             }}
             canCreate={canCreate}
+            canUpdate={canUpdate}
           />
         </CardContent>
       </Card>

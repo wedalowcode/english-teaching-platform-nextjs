@@ -24,6 +24,13 @@ export function getCustomerSourceLabel(
   );
 }
 
+// 判断来源编码是否合法
+export function isCustomerSource(
+  value: string | null,
+): value is CustomerSource {
+  return value !== null && value in CUSTOMER_SOURCE_LABELS;
+}
+
 // 客户列表每页显示数量
 export const CUSTOMER_PAGE_SIZES = [
   10,

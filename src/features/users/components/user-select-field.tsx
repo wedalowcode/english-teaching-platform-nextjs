@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Check, ChevronsUpDown } from "lucide-react";
 
@@ -12,51 +12,74 @@ import {
 } from "react-hook-form";
 
 import { buttonVariants } from "@/components/ui/button";
-
 import {
   Command,
   CommandInput,
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 
+import { useFormMode } from "@/components/form/app-form";
 import { FormFieldShell } from "@/components/form/form-field";
+import type { ActionResult } from "@/components/form/types";
 
 import { cn } from "@/lib/utils";
 
-import { searchCustomerOwnersAction } from "../actions";
+import type { UserOption } from "../types";
 
-import type { CustomerOwnerOption } from "../types";
-
-type CustomerOwnerFieldProps<T extends FieldValues> = {
+type UserSelectFieldProps<T extends FieldValues> = {
   name: Path<T>;
   label: string;
-  currentUser: CustomerOwnerOption;
+
+  // 由业务模块决定查谁、校验什么权限
+  onSearch: (
+    keyword: string,
+  ) => Promise<ActionResult<UserOption[]>>;
+
+  // 表单初始值对应的用户，用于回显
+  initialUser?: UserOption | null;
+
+  placeholder?: string;
+  required?: boolean;
+  description?: string;
+  span?: 1 | 2;
 };
 
-export function CustomerOwnerField<T extends FieldValues>({
+export function UserSelectField<T extends FieldValues>({
   name,
   label,
-  currentUser,
-}: CustomerOwnerFieldProps<T>) {
+  onSearch,
+  initialUser,
+  placeholder = "请选择人员",
+  required,
+  description,
+  span,
+}: UserSelectFieldProps<T>) {
   const id = useId();
+  const mode = useFormMode();
   const { control } = useFormContext<T>();
 
   const [open, setOpen] = useState(false);
   const [keyword, setKeyword] = useState("");
-  const [users, setUsers] = useState<CustomerOwnerOption[]>([]);
+  const [users, setUsers] = useState<UserOption[]>([]);
   const [selectedUser, setSelectedUser] =
-    useState<CustomerOwnerOption>(currentUser);
+    useState<UserOption | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // 下拉框打开时加载候选人，输入关键字时防抖搜索
+  // onSearch 通常是内联函数，用 ref 保存，
+  // 避免每次渲染都重新触发搜索
+  const searchRef = useRef(onSearch);
+
+  useEffect(() => {
+    searchRef.current = onSearch;
+  });
+
   useEffect(() => {
     if (!open) return;
 
@@ -66,12 +89,11 @@ export function CustomerOwnerField<T extends FieldValues>({
     const timer = setTimeout(
       async () => {
         try {
-          const result = await searchCustomerOwnersAction({ q });
+          const result = await searchRef.current(q);
 
           if (cancelled) return;
 
           if (!result.success) {
-            setUsers([]);
             setError(result.message);
             return;
           }
@@ -79,8 +101,7 @@ export function CustomerOwnerField<T extends FieldValues>({
           setUsers(result.data ?? []);
         } catch {
           if (!cancelled) {
-            setUsers([]);
-            setError("搜索负责人失败，请稍后重试");
+            setError("搜索人员失败，请稍后重试");
           }
         } finally {
           if (!cancelled) {
@@ -97,7 +118,6 @@ export function CustomerOwnerField<T extends FieldValues>({
     };
   }, [open, keyword]);
 
-  // 发起新一轮搜索前，清空上一次的结果
   function resetResult() {
     setUsers([]);
     setError("");
@@ -109,13 +129,13 @@ export function CustomerOwnerField<T extends FieldValues>({
       name={name}
       control={control}
       render={({ field, fieldState }) => {
+        const locked = mode === "read";
+
         // 展示的用户必须与表单当前值一致
         const displayUser =
-          selectedUser.id === field.value
-            ? selectedUser
-            : currentUser.id === field.value
-              ? currentUser
-              : null;
+          [selectedUser, initialUser].find(
+            (user) => user?.id === field.value,
+          ) ?? null;
 
         function handleOpenChange(nextOpen: boolean) {
           setOpen(nextOpen);
@@ -128,7 +148,7 @@ export function CustomerOwnerField<T extends FieldValues>({
           }
         }
 
-        function selectUser(user: CustomerOwnerOption) {
+        function selectUser(user: UserOption) {
           setSelectedUser(user);
           field.onChange(user.id);
           handleOpenChange(false);
@@ -138,15 +158,21 @@ export function CustomerOwnerField<T extends FieldValues>({
           <FormFieldShell
             id={id}
             label={label}
-            required
+            required={required}
+            description={description}
             error={fieldState.error?.message}
+            span={span}
           >
-            {/* modal 用于保证在 Dialog 中可以正常聚焦和滚动 */}
-            <Popover modal open={open} onOpenChange={handleOpenChange}>
+            <Popover
+              modal
+              open={open}
+              onOpenChange={handleOpenChange}
+            >
               <PopoverTrigger
                 id={id}
                 ref={field.ref}
                 type="button"
+                disabled={locked}
                 aria-invalid={fieldState.invalid}
                 className={cn(
                   buttonVariants({ variant: "outline" }),
@@ -156,6 +182,7 @@ export function CustomerOwnerField<T extends FieldValues>({
                 {displayUser ? (
                   <span className="truncate">
                     {displayUser.name}
+
                     {displayUser.phone && (
                       <span className="ml-2 text-muted-foreground">
                         {displayUser.phone}
@@ -164,7 +191,7 @@ export function CustomerOwnerField<T extends FieldValues>({
                   </span>
                 ) : (
                   <span className="text-muted-foreground">
-                    请选择负责人
+                    {placeholder}
                   </span>
                 )}
 
@@ -175,12 +202,10 @@ export function CustomerOwnerField<T extends FieldValues>({
                 align="start"
                 className="p-0"
                 style={{
-                  // 下拉面板与触发按钮同宽（兼容 Radix 和 Base UI）
                   width:
                     "var(--radix-popover-trigger-width, var(--anchor-width))",
                 }}
               >
-                {/* 搜索由服务端完成，关闭 Command 的本地过滤 */}
                 <Command shouldFilter={false}>
                   <CommandInput
                     placeholder="输入姓名或手机号搜索"
@@ -193,20 +218,16 @@ export function CustomerOwnerField<T extends FieldValues>({
                   />
 
                   <CommandList>
-                    {loading ? (
-                      <p className="py-6 text-center text-sm text-muted-foreground">
-                        正在搜索...
-                      </p>
-                    ) : error ? (
+                    {loading || error || users.length === 0 ? (
                       <p
-                        role="alert"
-                        className="py-6 text-center text-sm text-destructive"
+                        className={cn(
+                          "py-6 text-center text-sm text-muted-foreground",
+                          error && "text-destructive",
+                        )}
                       >
-                        {error}
-                      </p>
-                    ) : users.length === 0 ? (
-                      <p className="py-6 text-center text-sm text-muted-foreground">
-                        没有找到匹配的用户
+                        {loading
+                          ? "正在搜索..."
+                          : error || "没有找到匹配的人员"}
                       </p>
                     ) : (
                       users.map((user) => (
@@ -218,12 +239,15 @@ export function CustomerOwnerField<T extends FieldValues>({
                           <Check
                             className={cn(
                               "size-4",
-                              field.value === user.id
-                                ? "opacity-100"
-                                : "opacity-0",
+                              field.value !== user.id &&
+                                "opacity-0",
                             )}
                           />
-                          <span className="truncate">{user.name}</span>
+
+                          <span className="truncate">
+                            {user.name}
+                          </span>
+
                           <span className="ml-auto text-muted-foreground">
                             {user.phone || "未填写手机号"}
                           </span>
