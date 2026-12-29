@@ -1,36 +1,340 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 从零构建英语教学管理系统
 
-## Getting Started
+**Next.js + React + TypeScript + Prisma + PostgreSQL 全栈开发实战**
 
-First, run the development server:
+从一个空白项目开始，在 AI 的辅助下，逐步构建一套完整的英语教学管理系统。
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+本项目不仅是一个可以运行的应用，也是一个持续更新的全栈开发实战教程。通过真实的业务场景，带你理解现代 Web 应用的技术架构、开发流程和工程实践。
+
+> 不只是学习一个框架，而是从零完成一套真正可用的企业管理系统。
+
+---
+
+## 一、项目介绍
+
+过去，独立开发一套企业管理系统，需要掌握前端、后端、数据库、身份认证、权限管理和服务器部署等大量技术。
+
+对于初学者来说，最大的困难往往不是某一项技术本身，而是不知道如何把这些技术组合起来，最终完成一个完整的软件产品。
+
+AI 正在改变这种开发方式。
+
+我们可以借助 AI 理解技术概念、设计数据模型、编写业务代码和排查问题。但真正重要的仍然是开发者对业务的理解、架构的设计，以及对最终结果的验证。
+
+本项目以英语教学管理为业务背景，从零搭建一套完整的后台管理系统。
+
+整个过程不依赖特定低代码平台或云厂商的专有能力，尽可能采用成熟、通用、可自主部署的技术。
+
+通过这个项目，你将逐步掌握：
+
+- 如何使用 Next.js 构建全栈应用。
+- 如何使用 Prisma 和 PostgreSQL 设计业务数据。
+- 如何实现身份认证和用户管理。
+- 如何建立 RBAC 角色权限体系。
+- 如何实现业务数据范围控制。
+- 如何构建可复用的后台管理组件。
+- 如何围绕真实业务开发完整功能。
+- 如何通过自动化测试和技术日志提高系统可靠性。
+
+## 二、技术栈
+
+本项目采用现代 React 全栈技术体系。
+
+| 技术 | 用途 |
+|---|---|
+| Next.js | 全栈应用框架 |
+| React | 用户界面构建 |
+| TypeScript | 类型安全 |
+| Tailwind CSS | 样式管理 |
+| shadcn/ui | 后台 UI 组件 |
+| TanStack Table | 数据表格与交互 |
+| Better Auth | 身份认证 |
+| Prisma | ORM 与数据库访问 |
+| PostgreSQL | 关系型数据库 |
+| Zod | 数据校验 |
+| Vitest | 自动化测试 |
+| Pino | 技术日志 |
+
+项目使用 pnpm 管理依赖。
+
+具体版本以仓库 `package.json` 和锁文件为准。
+
+## 三、项目功能
+
+项目按照真实企业管理系统的开发过程逐步建设。
+
+### 1. 后台基础框架
+
+- 后台整体布局
+- 左侧导航菜单
+- 顶部导航栏
+- 菜单分组和路由高亮
+- 通用页面结构
+
+### 2. 用户管理
+
+- 用户登录
+- 用户列表
+- 服务端分页、搜索和排序
+- 新增用户
+- 用户详情
+- 编辑用户
+- 重置密码
+- 删除用户
+- 启用与禁用
+
+### 3. 角色与权限管理
+
+- 角色列表
+- 创建和编辑角色
+- 删除角色
+- 查看角色成员
+- 添加和移除角色成员
+- 角色权限分配
+- RBAC 权限校验
+- 超级管理员机制
+
+### 4. 数据权限
+
+- SELF：仅本人数据
+- ALL：全部数据
+- 多角色数据范围合并
+- 服务端数据范围校验
+
+### 5. 审计日志
+
+- 统一审计日志写入
+- 操作人和操作对象记录
+- 操作结果记录
+- 审计日志列表查询
+- 按操作类型、操作人和时间筛选
+
+### 6. 客户管理
+
+- 客户列表
+- 客户新增
+- 客户编辑
+- 客户详情
+- 客户删除
+- 客户负责人管理
+- 客户跟进记录
+- 跟进时间线
+- 客户生命周期
+- 招生阶段流转
+- 阶段变更历史
+
+### 7. 工程质量
+
+- Vitest 自动化测试
+- PostgreSQL 集成测试
+- 业务规则与权限测试
+- Pino 统一技术日志
+- Next.js 未处理请求错误记录
+
+> 说明：项目功能持续迭代中，具体完成情况以仓库当前代码为准。
+
+## 四、项目架构
+
+项目采用 Feature 模块化组织方式。
+
+```text
+src/
+├── app/                    # Next.js 页面和路由
+│   └── admin/              # 后台管理页面
+│
+├── components/             # 全局公共组件
+│   ├── ui/                 # shadcn/ui 基础组件
+│   └── data-table/         # 通用表格组件
+│
+├── features/               # 业务功能模块
+│   ├── auth/               # 身份认证
+│   ├── users/               # 用户管理
+│   ├── roles/               # 角色管理
+│   ├── permissions/         # 权限管理
+│   ├── audit/               # 审计日志
+│   └── customers/           # 客户管理
+│
+├── hooks/                  # 通用 React Hooks
+│
+└── lib/                    # 全局基础设施
+
+prisma/
+├── schema.prisma           # 数据模型
+└── seed.ts                 # 初始数据
+
+tests/
+├── unit/                   # 单元测试
+└── integration/            # 集成测试
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 架构设计原则
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**1. 页面与业务逻辑分离**
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`app/` 主要负责路由和页面组装，业务逻辑统一放在 `features/` 对应模块中。
 
-## Learn More
+**2. 业务模块独立组织**
 
-To learn more about Next.js, take a look at the following resources:
+每个 Feature 管理自己的 Schema、Service、Action、组件和类型，减少模块之间的耦合。
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**3. 服务端负责数据安全**
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+数据库访问、身份校验、权限校验和数据范围控制都在服务端完成，不能依赖前端隐藏按钮来保证安全。
 
-## Deploy on Vercel
+**4. 通用组件只处理通用问题**
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+表格、表单、抽屉等公共组件负责展示和交互，具体业务规则由业务模块负责。
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 五、教程目录
+
+本项目配套提供完整的系列教程，按照实际开发顺序逐步展开。
+
+| 阶段 | 学习内容 |
+|---|---|
+| 第一部分 | Next.js 项目基础与后台框架 |
+| 第二部分 | PostgreSQL、Prisma 与数据访问 |
+| 第三部分 | Better Auth、用户管理与基础设施 |
+| 第四部分 | 角色管理、RBAC 与数据权限 |
+| 第五部分 | 审计日志与客户业务管理 |
+| 第六部分 | 自动化测试与技术日志 |
+
+**从第一篇开始：**
+
+[教程目录](./教程/00教程目录.md)
+
+教程不要求读者一开始就掌握全部技术，而是围绕实际功能逐步引入知识点。
+
+每一篇尽可能遵循以下结构：
+
+1. 为什么需要这个功能？
+2. 涉及哪些技术概念？
+3. 应该在哪些文件中实现？
+4. 完整代码与实现过程。
+5. 如何验证功能是否正确？
+6. 本篇总结。
+
+## 六、本地运行
+
+### 1. 环境要求
+
+建议准备：
+
+- Node.js：满足当前 Next.js 版本的要求。
+- pnpm：项目指定的包管理器。
+- PostgreSQL：数据库服务。
+- Git：代码版本管理工具。
+
+### 2. 克隆项目
+
+```bash
+git clone https://github.com/wedalowcode/english-teaching-platform-nextjs.git
+
+cd english-teaching-platform-nextjs
+```
+
+### 3. 安装依赖
+
+```bash
+pnpm install
+```
+
+### 4. 配置环境变量
+
+根据项目根目录中的环境变量示例文件，创建本地环境配置。
+
+例如：
+
+```env
+DATABASE_URL="postgresql://postgres:password@localhost:5432/english_teaching"
+```
+
+身份认证、日志和其他运行配置，也需要按照项目当前代码及相关教程补充。
+
+请勿将真实密码、密钥或生产环境配置提交到 Git 仓库。
+
+### 5. 初始化数据库
+
+确认 PostgreSQL 已经启动，并且数据库已经创建。
+
+执行：
+
+```bash
+pnpm prisma migrate deploy
+
+pnpm prisma generate
+```
+
+如果项目提供 Seed 初始化脚本，再按照 `package.json` 中的脚本配置执行初始数据初始化。
+
+### 6. 启动开发服务器
+
+```bash
+pnpm dev
+```
+
+打开浏览器访问：
+
+```text
+http://localhost:3000
+```
+
+具体初始化步骤和环境变量以当前项目配置为准。
+
+## 七、AI 辅助开发
+
+本项目将 AI 作为开发过程中的重要辅助工具。
+
+AI 可以参与：
+
+- 阅读和解释现有代码。
+- 分析业务需求。
+- 设计数据库模型。
+- 生成组件和业务代码。
+- 检查 TypeScript 类型问题。
+- 分析异常和错误堆栈。
+- 编写测试用例。
+- 审查权限和数据安全问题。
+
+但 AI 生成的代码不能直接视为正确结果。
+
+开发过程中应当坚持：
+
+**让 AI 参与实现，让人负责方向、判断和验证。**
+
+尤其是数据库迁移、权限控制、数据范围和事务处理等关键环节，必须通过实际运行和测试验证。
+
+## 八、适合哪些人？
+
+本项目适合：
+
+- 想从零学习 Next.js 全栈开发的人。
+- 希望借助 AI 提高独立开发能力的开发者。
+- 有低代码经验，希望转向自主技术栈的人。
+- 希望搭建企业内部管理系统的技术人员。
+- 想理解企业应用架构和权限体系的开发者。
+
+如果你没有完整的全栈开发经验，也可以按照教程顺序逐步学习。
+
+不要求一开始就理解所有代码，但建议不要跳过每一篇的运行和验证环节。
+
+## 九、项目地址
+
+- GitHub：[english-teaching-platform-nextjs](https://github.com/wedalowcode/english-teaching-platform-nextjs)
+- 教程目录：[00教程目录](./教程/00教程目录.md)
+
+## 十、关于作者
+
+本项目由低代码布道师发起。
+
+长期关注低代码、企业应用开发和 AI 辅助软件开发，致力于帮助中小企业降低数字化建设门槛，也希望通过真实项目实践，探索 AI 时代个人开发者构建完整软件产品的新方式。
+
+过去，我们依赖平台降低开发门槛。
+
+现在，我们可以借助 AI 理解技术、构建应用，并逐步掌握属于自己的技术底座。
+
+**技术可以借助 AI，业务需要自己理解，结果必须自己负责。**
+
+如果这个项目对你有帮助，欢迎 Star、Fork，也欢迎交流和提出建议。
+
+---
+
+**项目持续更新中，欢迎关注。**
