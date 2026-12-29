@@ -7,6 +7,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   Eye,
+  MessageSquare,
   Pencil,
   Trash2,
 } from "lucide-react";
@@ -55,19 +56,23 @@ function SortableHeader({
 
 type CustomerColumnOptions = {
   onView: (customer: CustomerListRow) => void;
+  onFollowUp: (customer: CustomerListRow) => void;
   onEdit: (customer: CustomerListRow) => void;
   onDelete: (customer: CustomerListRow) => void;
   canDelete: boolean;
   canUpdate: boolean;
+  canFollow: boolean;
 };
 
 // 创建客户列表列定义
 export function createCustomerColumns({
   onView,
+  onFollowUp,
   onEdit,
   onDelete,
   canUpdate,
   canDelete,
+  canFollow,
 }: CustomerColumnOptions): // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ColumnDef<any, CustomerListRow>[] {
   return [
@@ -124,12 +129,43 @@ ColumnDef<any, CustomerListRow>[] {
         </span>
       ),
     },
-
+    {
+      accessorKey: "lastFollowAt",
+      header: ({ column }) => (
+        <SortableHeader column={column} title="最近跟进" />
+      ),
+      cell: ({ row }) => (
+        <span className="text-sm text-muted-foreground">
+          {row.original.lastFollowAt
+            ? formatDateTime(row.original.lastFollowAt)
+            : "暂无跟进"}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "nextFollowAt",
+      header: ({ column }) => (
+        <SortableHeader column={column} title="下次跟进" />
+      ),
+      cell: ({ row }) => (
+        <span className="text-sm text-muted-foreground">
+          {row.original.nextFollowAt
+            ? formatDateTime(row.original.nextFollowAt)
+            : "未安排"}
+        </span>
+      ),
+    },
     createActionsColumn<CustomerListRow>([
       {
         label: "查看",
         icon: Eye,
         onClick: onView,
+      },
+      {
+        label: "跟进",
+        icon: MessageSquare,
+        onClick: onFollowUp,
+        hidden: !canFollow,
       },
       {
         label: "修改",

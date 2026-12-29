@@ -1,3 +1,4 @@
+import type { CustomerFollowUpMethod } from "./schema";
 // 客户来源编码与显示名称
 export const CUSTOMER_SOURCE_LABELS = {
   douyin: "抖音",
@@ -42,4 +43,17 @@ export const CUSTOMER_PAGE_SIZES = [
 export const CUSTOMER_SORT_FIELDS = [
   "name",
   "createdAt",
+  "lastFollowAt",
+  "nextFollowAt",
 ] as const;
+
+// 跟进方式编码与显示名称
+export const CUSTOMER_FOLLOW_UP_METHOD_LABELS: Record<
+  CustomerFollowUpMethod,
+  string
+> = {
+  phone: "电话",
+  wechat: "微信",
+  visit: "上门",
+  other: "其他",
+};

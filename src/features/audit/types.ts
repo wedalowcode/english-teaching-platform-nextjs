@@ -14,7 +14,8 @@ export type AuditAction =
   | "role.data_scope.update"
   | "customer.create"
   | "customer.update"
-  | "customer.delete";
+  | "customer.delete"
+  | "customer.follow_up.create";
 
 export type AuditOutcome =
   | "success"

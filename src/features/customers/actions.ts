@@ -13,7 +13,14 @@ import { prismaCode } from "@/lib/prisma-error";
 
 import type { ActionResult } from "@/components/form/types";
 
-import { createCustomer, searchCustomerOwners, updateCustomer,deleteCustomer, } from "./service";
+import {
+  createCustomer,
+  createCustomerFollowUp,
+  deleteCustomer,
+  listCustomerFollowUps,
+  searchCustomerOwners,
+  updateCustomer,
+} from "./service";
 
 import {
   CustomerOwnerScopeError,
@@ -22,9 +29,17 @@ import {
   CustomerHasFollowUpsError,
 } from "./errors";
 
-import { createCustomerSchema, customerOwnerSearchSchema, updateCustomerSchema } from "./schema";
+import {
+  createCustomerFollowUpSchema,
+  createCustomerSchema,
+  customerOwnerSearchSchema,
+  updateCustomerSchema,
+} from "./schema";
 
-import type { CustomerOwnerOption } from "./types";
+import type {
+  CustomerFollowUpListRow,
+  CustomerOwnerOption,
+} from "./types";
 
 // 搜索负责人
 export async function searchCustomerOwnersAction(
@@ -362,6 +377,137 @@ export async function deleteCustomerAction(
     return {
       success: false,
       message: "删除客户失败，请稍后重试",
+    };
+  }
+}
+
+export async function listCustomerFollowUpsAction(
+  customerId: string,
+): Promise<ActionResult<CustomerFollowUpListRow[]>> {
+  await requireUser();
+
+  if (!/^\d+$/.test(customerId)) {
+    return {
+      success: false,
+      message: "客户编号不正确",
+    };
+  }
+
+  if (!(await can("customer:read"))) {
+    return {
+      success: false,
+      message: "无权执行此操作",
+    };
+  }
+
+  try {
+    const rows = await listCustomerFollowUps(customerId);
+
+    return {
+      success: true,
+      data: rows,
+    };
+  } catch (error) {
+    if (error instanceof PermissionDeniedError) {
+      return {
+        success: false,
+        message: "无权执行此操作",
+      };
+    }
+
+    if (error instanceof CustomerNotFoundError) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    }
+
+    console.error("listCustomerFollowUpsAction failed", error);
+
+    return {
+      success: false,
+      message: "获取跟进记录失败，请稍后重试",
+    };
+  }
+}
+
+export async function createCustomerFollowUpAction(
+  customerId: string,
+  input: unknown,
+): Promise<ActionResult> {
+  const currentUser = await requireUser();
+
+  if (!(await can("customer:follow"))) {
+    return {
+      success: false,
+      message: "无权执行此操作",
+    };
+  }
+
+  if (!/^\d+$/.test(customerId)) {
+    return {
+      success: false,
+      message: "客户编号不正确",
+    };
+  }
+
+  const parsed = createCustomerFollowUpSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: "提交的数据不正确",
+      fieldErrors: getFieldErrors(parsed.error),
+    };
+  }
+
+  try {
+    const actor = await getAuditActor(currentUser);
+
+    await createCustomerFollowUp(
+      customerId,
+      parsed.data,
+      actor,
+    );
+
+    revalidatePath("/admin/customers");
+
+    return {
+      success: true,
+      message: "跟进记录添加成功",
+    };
+  } catch (error) {
+    if (error instanceof PermissionDeniedError) {
+      return {
+        success: false,
+        message: "无权执行此操作",
+      };
+    }
+
+    if (error instanceof CustomerNotFoundError) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    }
+
+    const code = prismaCode(error);
+
+    console.error("createCustomerFollowUpAction failed", {
+      customerId,
+      code,
+    });
+
+    if (code === "P2034") {
+      return {
+        success: false,
+        message: "操作冲突，请稍后重试",
+      };
+    }
+
+    return {
+      success: false,
+      message: "新增跟进记录失败，请稍后重试",
     };
   }
 }

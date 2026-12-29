@@ -16,6 +16,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+
+// 固定在右侧的操作列，背景必须不透明，否则会透出下面的内容
+const stickyActions =
+  "sticky right-0 z-10 bg-card shadow-[-4px_0_6px_-4px_rgb(0_0_0/0.15)]";
 
 type DataTableProps<TData extends RowData> = {
   // TanStack Table v9 的第一个泛型参数是 features，
@@ -45,7 +50,10 @@ export function DataTable<TData extends RowData>({
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
+                  <TableHead
+                    key={header.id}
+                    className={cn(header.column.id === "actions" && stickyActions)}
+                  >
                     {header.isPlaceholder
                       ? null
                       : flexRender(
@@ -61,11 +69,17 @@ export function DataTable<TData extends RowData>({
           <TableBody>
             {table.getRowModel().rows.length > 0 ? (
               table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
+                <TableRow key={row.id} className="group">
                   {/* v9 中 getVisibleCells / getIsSelected 属于可选特性 API，
                       这里只用核心的 getAllCells，保证任何特性组合都能正常渲染 */}
                   {row.getAllCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell
+                      key={cell.id}
+                      className={cn(
+                        cell.column.id === "actions" &&
+                          cn(stickyActions, "group-hover:bg-muted"),
+                      )}
+                    >
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext(),

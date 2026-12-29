@@ -17,13 +17,18 @@ import { writeAuditLog } from "@/features/audit/service";
 import type { AuditActor } from "@/features/audit/types";
 
 import type {
+  CreateCustomerFollowUpValues,
   CreateCustomerValues,
   CustomerOwnerSearchParams,
   CustomerListParams,
   UpdateCustomerValues,
 } from "./schema";
 
-import type { CustomerListRow, CustomerOwnerOption } from "./types";
+import type {
+  CustomerFollowUpListRow,
+  CustomerListRow,
+  CustomerOwnerOption,
+} from "./types";
 
 import {
   CustomerOwnerScopeError,
@@ -34,6 +39,20 @@ import {
 
 import { CUSTOMER_SOURCE_LABELS } from "./constants";
 
+function getBeijingDayRange() {
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+  }).format(new Date());
+
+  const start = new Date(`${day}T00:00:00+08:00`);
+
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+
+  return {
+    start,
+    end,
+  };
+}
 // 获取客户数据范围查询条件
 export async function getCustomerScopeWhere() {
   // 获取当前用户的数据范围
@@ -62,7 +81,21 @@ function getOrderBy(
       return {
         name: order,
       };
+    case "lastFollowAt":
+      return {
+        lastFollowAt: {
+          sort: order,
+          nulls: "last",
+        },
+      };
 
+    case "nextFollowAt":
+      return {
+        nextFollowAt: {
+          sort: order,
+          nulls: "last",
+        },
+      };
     case "createdAt":
     default:
       return {
@@ -120,7 +153,14 @@ export async function listCustomers(params: CustomerListParams) {
         : []),
     ];
   }
+  if (params.followUp === "today") {
+    const { end } = getBeijingDayRange();
 
+    where.nextFollowAt = {
+      not: null,
+      lt: end,
+    };
+  }
   // 查询列表和总记录数
   const [rows, total] = await prisma.$transaction([
     prisma.customer.findMany({
@@ -144,7 +184,8 @@ export async function listCustomers(params: CustomerListParams) {
         source: true,
         createdAt: true,
         updatedAt: true,
-
+        lastFollowAt: true,
+        nextFollowAt: true,
         // 查询负责人姓名
         ownerId: true,
 
@@ -180,6 +221,8 @@ export async function listCustomers(params: CustomerListParams) {
       createdByName: row.createdBy?.name ?? null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      lastFollowAt: row.lastFollowAt,
+      nextFollowAt: row.nextFollowAt,
     })) satisfies CustomerListRow[],
 
     total,
@@ -438,10 +481,7 @@ export async function updateCustomer(
 }
 
 // 删除客户
-export async function deleteCustomer(
-  customerId: string,
-  actor: AuditActor,
-) {
+export async function deleteCustomer(customerId: string, actor: AuditActor) {
   // 必须拥有删除客户权限
   await assertPermission("customer:delete");
 
@@ -506,6 +546,132 @@ export async function deleteCustomer(
           },
         },
       });
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    },
+  );
+}
+
+export async function listCustomerFollowUps(customerId: string) {
+  await assertPermission("customer:read");
+
+  const scopeWhere = await getCustomerScopeWhere();
+
+  const customer = await prisma.customer.findFirst({
+    where: {
+      id: BigInt(customerId),
+      ...scopeWhere,
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  if (!customer) {
+    throw new CustomerNotFoundError();
+  }
+
+  const rows = await prisma.customerFollowUp.findMany({
+    where: {
+      customerId: customer.id,
+    },
+    orderBy: [
+      {
+        createdAt: "desc",
+      },
+      {
+        id: "desc",
+      },
+    ],
+    select: {
+      id: true,
+      method: true,
+      content: true,
+      nextFollowAt: true,
+      createdAt: true,
+      createdBy: {
+        select: {
+          name: true,
+        },
+      },
+    },
+  });
+
+  return rows.map((row) => ({
+    id: row.id.toString(),
+    method: row.method,
+    content: row.content,
+    nextFollowAt: row.nextFollowAt,
+    createdAt: row.createdAt,
+    createdByName: row.createdBy.name,
+  })) satisfies CustomerFollowUpListRow[];
+}
+
+export async function createCustomerFollowUp(
+  customerId: string,
+  values: CreateCustomerFollowUpValues,
+  actor: AuditActor,
+) {
+  await assertPermission("customer:follow");
+
+  const scopeWhere = await getCustomerScopeWhere();
+
+  return prisma.$transaction(
+    async (tx) => {
+      const customer = await tx.customer.findFirst({
+        where: {
+          id: BigInt(customerId),
+          ...scopeWhere,
+        },
+        select: {
+          id: true,
+          name: true,
+        },
+      });
+
+      if (!customer) {
+        throw new CustomerNotFoundError();
+      }
+
+      const followUp = await tx.customerFollowUp.create({
+        data: {
+          customerId: customer.id,
+          method: values.method,
+          content: values.content,
+          nextFollowAt: values.nextFollowAt
+            ? new Date(values.nextFollowAt)
+            : null,
+          createdById: actor.id,
+        },
+      });
+
+      await tx.customer.update({
+        where: {
+          id: customer.id,
+        },
+        data: {
+          // 直接使用本次记录的创建时间
+          lastFollowAt: followUp.createdAt,
+
+          // 没有下次跟进时间时，清空旧值
+          nextFollowAt: followUp.nextFollowAt,
+        },
+      });
+
+      await writeAuditLog(tx, actor, {
+        action: "customer.follow_up.create",
+        targetType: "customer",
+        targetId: customer.id.toString(),
+        targetLabel: customer.name,
+        details: {
+          followUpId: followUp.id.toString(),
+          method: followUp.method,
+          nextFollowAt: followUp.nextFollowAt?.toISOString() ?? null,
+        },
+      });
+
+      return followUp;
     },
     {
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable,

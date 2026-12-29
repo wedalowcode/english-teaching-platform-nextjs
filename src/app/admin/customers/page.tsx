@@ -41,6 +41,8 @@ export default async function CustomersPage({
 
   const canUpdate = await can("customer:update");
   const canDelete = await can("customer:delete");
+  const canFollow = await can("customer:follow");
+  
   // 读取 URL 参数
   const rawParams = await searchParams;
 
@@ -102,6 +104,7 @@ export default async function CustomersPage({
             canCreate={canCreate}
             canUpdate={canUpdate}
             canDelete={canDelete}
+            canFollow={canFollow}
           />
         </CardContent>
       </Card>

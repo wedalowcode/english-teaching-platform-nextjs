@@ -27,7 +27,7 @@ export default async function AdminLayout({
       <SidebarProvider>
         <AdminSidebar />
 
-        <SidebarInset>
+        <SidebarInset className="min-w-0">
           <AdminHeader
             user={{
               name: user.name,

@@ -13,6 +13,8 @@ export type CustomerListRow = {
   createdByName: string | null;
   createdAt: Date;
   updatedAt: Date;
+  lastFollowAt: Date | null;
+  nextFollowAt: Date | null;
 };
 
 // 客户负责人候选项
@@ -20,4 +22,14 @@ export type CustomerOwnerOption = {
   id: string;
   name: string;
   phone: string | null;
+};
+
+// 客户跟进记录列表行
+export type CustomerFollowUpListRow = {
+  id: string;
+  method: string;
+  content: string;
+  nextFollowAt: Date | null;
+  createdAt: Date;
+  createdByName: string;
 };

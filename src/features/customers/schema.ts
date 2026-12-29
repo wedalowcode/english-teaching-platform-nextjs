@@ -30,6 +30,8 @@ export const customerListParamsSchema = z.object({
 
   // 排序方向
   order: z.enum(["asc", "desc"]).default("desc"),
+
+  followUp: z.enum(["today"]).optional(),
 });
 
 // 推导查询参数类型
@@ -98,3 +100,42 @@ export const updateCustomerSchema =
 export type UpdateCustomerValues = z.infer<
   typeof updateCustomerSchema
 >;
+
+// 跟进方式
+export const CUSTOMER_FOLLOW_UP_METHODS = [
+  "phone",
+  "wechat",
+  "visit",
+  "other",
+] as const;
+
+// 新增跟进记录校验
+export const createCustomerFollowUpSchema = z.object({
+  method: z.enum(CUSTOMER_FOLLOW_UP_METHODS),
+
+  content: z
+    .string()
+    .trim()
+    .min(1, "请输入跟进内容")
+    .max(5000, "跟进内容不能超过5000个字符"),
+
+  // 接收 ISO 时间字符串，空字符串表示不设置下次跟进时间
+  nextFollowAt: z.union([
+    z.literal(""),
+    z.iso.datetime({ offset: true }),
+  ]),
+});
+
+export type CreateCustomerFollowUpValues = z.infer<
+  typeof createCustomerFollowUpSchema
+>;
+
+// 推导跟进方式联合类型
+export type CustomerFollowUpMethod =
+  (typeof CUSTOMER_FOLLOW_UP_METHODS)[number];
+
+// 跟进表单校验：表单里是不带时区的本地时间字符串
+export const customerFollowUpFormSchema =
+  createCustomerFollowUpSchema.extend({
+    nextFollowAt: z.string(),
+  });
