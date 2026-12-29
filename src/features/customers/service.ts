@@ -17,6 +17,7 @@ import { writeAuditLog } from "@/features/audit/service";
 import type { AuditActor } from "@/features/audit/types";
 
 import type {
+  ChangeCustomerStageValues,
   CreateCustomerFollowUpValues,
   CreateCustomerValues,
   CustomerOwnerSearchParams,
@@ -28,6 +29,7 @@ import type {
   CustomerFollowUpListRow,
   CustomerListRow,
   CustomerOwnerOption,
+  CustomerStageLogRow,
 } from "./types";
 
 import {
@@ -35,9 +37,15 @@ import {
   CustomerOwnerUnavailableError,
   CustomerNotFoundError,
   CustomerHasFollowUpsError,
+  CustomerHasStageLogsError,
+  CustomerStageTransitionError,
 } from "./errors";
 
-import { CUSTOMER_SOURCE_LABELS } from "./constants";
+import {
+  CUSTOMER_SOURCE_LABELS,
+  CUSTOMER_STAGE_TRANSITIONS,
+  type CustomerStage,
+} from "./constants";
 
 function getBeijingDayRange() {
   const day = new Intl.DateTimeFormat("en-CA", {
@@ -161,6 +169,10 @@ export async function listCustomers(params: CustomerListParams) {
       lt: end,
     };
   }
+
+  if (params.stage) {
+    where.stage = params.stage;
+  }
   // 查询列表和总记录数
   const [rows, total] = await prisma.$transaction([
     prisma.customer.findMany({
@@ -188,7 +200,7 @@ export async function listCustomers(params: CustomerListParams) {
         nextFollowAt: true,
         // 查询负责人姓名
         ownerId: true,
-
+        stage: true,
         owner: {
           select: {
             name: true,
@@ -223,6 +235,7 @@ export async function listCustomers(params: CustomerListParams) {
       updatedAt: row.updatedAt,
       lastFollowAt: row.lastFollowAt,
       nextFollowAt: row.nextFollowAt,
+      stage: row.stage as CustomerStage,
     })) satisfies CustomerListRow[],
 
     total,
@@ -522,6 +535,17 @@ export async function deleteCustomer(customerId: string, actor: AuditActor) {
         throw new CustomerHasFollowUpsError();
       }
 
+      // 检查客户是否存在阶段变更记录
+      const stageLogCount = await tx.customerStageLog.count({
+        where: {
+          customerId: customer.id,
+        },
+      });
+
+      if (stageLogCount > 0) {
+        throw new CustomerHasStageLogsError();
+      }
+
       // 删除客户
       await tx.customer.delete({
         where: {
@@ -608,6 +632,7 @@ export async function listCustomerFollowUps(customerId: string) {
   })) satisfies CustomerFollowUpListRow[];
 }
 
+// 新增客户跟进记录
 export async function createCustomerFollowUp(
   customerId: string,
   values: CreateCustomerFollowUpValues,
@@ -619,6 +644,7 @@ export async function createCustomerFollowUp(
 
   return prisma.$transaction(
     async (tx) => {
+      // 查询客户时额外带上当前阶段
       const customer = await tx.customer.findFirst({
         where: {
           id: BigInt(customerId),
@@ -627,6 +653,7 @@ export async function createCustomerFollowUp(
         select: {
           id: true,
           name: true,
+          stage: true,
         },
       });
 
@@ -659,6 +686,45 @@ export async function createCustomerFollowUp(
         },
       });
 
+      // 首次跟进时，自动把新线索推进到跟进中
+      if (customer.stage === "new") {
+        const result = await tx.customer.updateMany({
+          where: {
+            id: customer.id,
+            stage: "new",
+          },
+          data: {
+            stage: "following",
+            stageChangedAt: followUp.createdAt,
+          },
+        });
+
+        // 只有真正更新成功时才记录阶段历史和审计日志
+        if (result.count === 1) {
+          await tx.customerStageLog.create({
+            data: {
+              customerId: customer.id,
+              fromStage: "new",
+              toStage: "following",
+              reason: "首次跟进自动推进",
+              createdById: actor.id,
+            },
+          });
+
+          await writeAuditLog(tx, actor, {
+            action: "customer.stage.change",
+            targetType: "customer",
+            targetId: customer.id.toString(),
+            targetLabel: customer.name,
+            details: {
+              fromStage: "new",
+              toStage: "following",
+              auto: true,
+            },
+          });
+        }
+      }
+
       await writeAuditLog(tx, actor, {
         action: "customer.follow_up.create",
         targetType: "customer",
@@ -677,4 +743,151 @@ export async function createCustomerFollowUp(
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
     },
   );
+}
+
+// 变更客户阶段
+export async function changeCustomerStage(
+  values: ChangeCustomerStageValues,
+  actor: AuditActor,
+) {
+  // 阶段变更沿用新增跟进记录的权限
+  await assertPermission("customer:follow");
+
+  // 获取当前用户的数据范围条件
+  const scopeWhere = await getCustomerScopeWhere();
+
+  await prisma.$transaction(
+    async (tx) => {
+      // 查询客户当前阶段，并检查数据范围
+      const customer = await tx.customer.findFirst({
+        where: {
+          id: BigInt(values.customerId),
+          ...scopeWhere,
+        },
+        select: {
+          id: true,
+          name: true,
+          stage: true,
+        },
+      });
+
+      if (!customer) {
+        throw new CustomerNotFoundError();
+      }
+
+      const fromStage = customer.stage as CustomerStage;
+
+      // 校验阶段流转规则，不能只依赖前端隐藏按钮
+      if (!CUSTOMER_STAGE_TRANSITIONS[fromStage]?.includes(values.toStage)) {
+        throw new CustomerStageTransitionError("当前阶段不允许变更为目标阶段");
+      }
+
+      const reason = values.reason?.trim() || null;
+
+      // 使用原阶段作为更新条件，防止并发覆盖
+      const result = await tx.customer.updateMany({
+        where: {
+          id: customer.id,
+          stage: customer.stage,
+        },
+        data: {
+          stage: values.toStage,
+          stageChangedAt: new Date(),
+          ...((values.toStage === "lost" || values.toStage === "enrolled") && {
+            nextFollowAt: null,
+          }),
+        },
+      });
+
+      if (result.count !== 1) {
+        throw new CustomerStageTransitionError(
+          "客户阶段已发生变化，请刷新后重试",
+        );
+      }
+
+      // 写入阶段变更历史
+      await tx.customerStageLog.create({
+        data: {
+          customerId: customer.id,
+          fromStage,
+          toStage: values.toStage,
+          reason,
+          createdById: actor.id,
+        },
+      });
+
+      // 写入审计日志
+      await writeAuditLog(tx, actor, {
+        action: "customer.stage.change",
+        targetType: "customer",
+        targetId: customer.id.toString(),
+        targetLabel: customer.name,
+        details: {
+          fromStage,
+          toStage: values.toStage,
+          reason,
+        },
+      });
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    },
+  );
+}
+
+// 查询客户当前阶段与阶段变更历史
+export async function listCustomerStageLogs(customerId: string) {
+  await assertPermission("customer:read");
+
+  const scopeWhere = await getCustomerScopeWhere();
+
+  // 先查询客户，校验数据范围并获取最新阶段
+  const customer = await prisma.customer.findFirst({
+    where: {
+      id: BigInt(customerId),
+      ...scopeWhere,
+    },
+    select: {
+      id: true,
+      stage: true,
+    },
+  });
+
+  if (!customer) {
+    throw new CustomerNotFoundError();
+  }
+
+  const rows = await prisma.customerStageLog.findMany({
+    where: {
+      customerId: customer.id,
+    },
+    orderBy: [
+      {
+        createdAt: "desc",
+      },
+      {
+        id: "desc",
+      },
+    ],
+    select: {
+      id: true,
+      fromStage: true,
+      toStage: true,
+      reason: true,
+      createdById: true,
+      createdAt: true,
+    },
+  });
+
+  return {
+    stage: customer.stage as CustomerStage,
+    rows: rows.map((row) => ({
+      id: row.id.toString(),
+      fromStage: row.fromStage as CustomerStage,
+      toStage: row.toStage as CustomerStage,
+      reason: row.reason,
+      createdById: row.createdById,
+      createdAt: row.createdAt,
+    })) satisfies CustomerStageLogRow[],
+  };
 }

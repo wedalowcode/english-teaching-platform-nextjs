@@ -72,14 +72,12 @@ export function DeleteCustomerDialog({
 
           <AlertDialogDescription>
             确定要删除客户「{customer?.name}」吗？
-            删除后无法恢复。如果该客户存在跟进记录，将无法删除。
+            删除后无法恢复。如果该客户存在跟进记录或阶段变更记录，将无法删除。
           </AlertDialogDescription>
         </AlertDialogHeader>
 
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={loading}>
-            取消
-          </AlertDialogCancel>
+          <AlertDialogCancel disabled={loading}>取消</AlertDialogCancel>
 
           <AlertDialogAction
             variant="destructive"

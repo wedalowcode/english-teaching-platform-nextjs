@@ -22,6 +22,7 @@ export const AUDIT_ACTION_VALUES = [
   "customer.update",
   "customer.delete",
   "customer.follow_up.create",
+  "customer.stage.change",
 ] as const satisfies readonly AuditAction[];
 
 // 操作类型显示名称
@@ -46,6 +47,7 @@ export const AUDIT_ACTION_LABELS: Record<
   "customer.update": "修改客户",
   "customer.delete": "删除客户",
   "customer.follow_up.create": "新增跟进记录",
+  "customer.stage.change": "客户阶段变更",
 };
 
 // 操作结果显示名称

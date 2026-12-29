@@ -8,3 +8,18 @@ export function formatDateTime(value: Date | string) {
     timeZone: "Asia/Shanghai",
   });
 }
+
+// 精确到分钟的时间格式化，适合表格列等空间有限的场景
+export function formatDateTimeMinute(value: Date | string) {
+  const date = value instanceof Date ? value : new Date(value);
+
+  return date.toLocaleString("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+}

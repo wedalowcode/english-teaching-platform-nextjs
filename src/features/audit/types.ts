@@ -15,7 +15,8 @@ export type AuditAction =
   | "customer.create"
   | "customer.update"
   | "customer.delete"
-  | "customer.follow_up.create";
+  | "customer.follow_up.create"
+  | "customer.stage.change";
 
 export type AuditOutcome =
   | "success"

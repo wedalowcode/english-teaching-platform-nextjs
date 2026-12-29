@@ -57,3 +57,37 @@ export const CUSTOMER_FOLLOW_UP_METHOD_LABELS: Record<
   visit: "上门",
   other: "其他",
 };
+
+export const CUSTOMER_STAGE_LABELS = {
+  new: "新线索",
+  following: "跟进中",
+  trial_scheduled: "已约试听",
+  trialed: "已试听",
+  enrolled: "已报名",
+  lost: "已流失",
+} as const;
+
+export type CustomerStage = keyof typeof CUSTOMER_STAGE_LABELS;
+
+// 阶段值从标签对象统一生成，避免重复维护
+export const CUSTOMER_STAGE_VALUES = Object.keys(
+  CUSTOMER_STAGE_LABELS,
+) as [CustomerStage, ...CustomerStage[]];
+
+export const CUSTOMER_STAGE_TRANSITIONS: Record<
+  CustomerStage,
+  CustomerStage[]
+> = {
+  new: ["following", "lost"],
+  following: ["trial_scheduled", "enrolled", "lost"],
+  trial_scheduled: ["trialed", "following", "lost"],
+  trialed: ["enrolled", "following", "lost"],
+  enrolled: [],
+  lost: ["following"],
+};
+
+export function getCustomerStageLabel(stage: string) {
+  return (
+    CUSTOMER_STAGE_LABELS[stage as CustomerStage] ?? stage
+  );
+}

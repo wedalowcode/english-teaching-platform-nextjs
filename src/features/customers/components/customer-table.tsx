@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { Plus } from "lucide-react";
 
@@ -14,7 +14,7 @@ import { useRowDialog } from "@/hooks/use-row-dialog";
 
 import { formatDateTime } from "@/lib/format-date";
 
-import { getCustomerSourceLabel } from "../constants";
+import { CUSTOMER_STAGE_LABELS, getCustomerSourceLabel } from "../constants";
 import type { CustomerListParams } from "../schema";
 import type { CustomerListRow, CustomerOwnerOption } from "../types";
 import { createCustomerColumns } from "./customer-columns";
@@ -23,6 +23,7 @@ import { DeleteCustomerDialog } from "./delete-customer-dialog";
 import { CustomerFollowUpPanel } from "./customer-follow-up-panel";
 import { useTableUrlState } from "@/components/data-table/use-table-url-state";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CustomerStagePanel } from "./customer-stage-panel";
 type CustomerTableProps = {
   rows: CustomerListRow[];
   total: number;
@@ -34,6 +35,12 @@ type CustomerTableProps = {
   canDelete: boolean;
   canFollow: boolean;
 };
+const stageOptions = Object.entries(CUSTOMER_STAGE_LABELS).map(
+  ([value, label]) => ({
+    value,
+    label,
+  }),
+);
 
 export function CustomerTable({
   rows,
@@ -57,6 +64,7 @@ export function CustomerTable({
   const remove = useRowDialog<CustomerListRow>();
   const updateUrl = useTableUrlState();
   const onlyFollowUpToday = params.followUp === "today";
+  const [followVersion, setFollowVersion] = useState(0);
   // 创建列定义
   const columns = useMemo(
     () =>
@@ -84,44 +92,47 @@ export function CustomerTable({
 
   return (
     <div className="space-y-4">
-      {/* 查询条件 */}
       <DataTableSearch
         value={params.q}
-        placeholder="搜索客户姓名、电话或来源..."
-      />
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id="follow-up-today"
-          checked={onlyFollowUpToday}
-          onCheckedChange={(checked) =>
-            updateUrl(
-              {
-                followUp: checked ? "today" : null,
-              },
-              true,
-            )
-          }
-        />
-
-        <label htmlFor="follow-up-today" className="cursor-pointer text-sm">
-          今天及逾期
-        </label>
-      </div>
-      {/* 客户表格 */}
-      <DataTable
-        table={table}
-        emptyMessage="没有找到符合条件的客户"
-        toolbar={
+        placeholder="搜索姓名、电话或来源..."
+        resetKeys={["followUp", "stage"]}
+        actions={
           canCreate && (
-            <div className="flex justify-end">
-              <Button onClick={() => showForm()}>
-                <Plus />
-                新增客户
-              </Button>
-            </div>
+            <Button onClick={() => showForm()}>
+              <Plus />
+              新增客户
+            </Button>
           )
         }
-      />
+      >
+        <select
+          aria-label="按阶段筛选"
+          value={params.stage ?? ""}
+          onChange={(event) =>
+            updateUrl({ stage: event.target.value || null }, true)
+          }
+          className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
+        >
+          <option value="">全部阶段</option>
+          {stageOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+
+        <label className="flex cursor-pointer items-center gap-2 px-1 text-sm">
+          <Checkbox
+            checked={onlyFollowUpToday}
+            onCheckedChange={(checked) =>
+              updateUrl({ followUp: checked ? "today" : null }, true)
+            }
+          />
+          今天及逾期
+        </label>
+      </DataTableSearch>
+
+      <DataTable table={table} emptyMessage="没有找到符合条件的客户" />
 
       <DataTablePagination table={table} totalRecords={total} />
 
@@ -150,11 +161,21 @@ export function CustomerTable({
             ["最近更新时间", formatDateTime(viewRow.updatedAt)],
           ]}
         >
+          <CustomerStagePanel
+            key={`stage-${viewRow.id}`}
+            customerId={viewRow.id}
+            initialStage={viewRow.stage}
+            open={view.open}
+            refreshKey={followVersion}
+          />
           <CustomerFollowUpPanel
             key={viewRow.id}
             customerId={viewRow.id}
             open={view.open}
             canFollow={canFollow}
+            onSaved={() => {
+              setFollowVersion((v) => v + 1);
+            }}
           />
         </DetailDrawer>
       )}

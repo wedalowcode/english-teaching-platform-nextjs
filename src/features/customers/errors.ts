@@ -29,3 +29,19 @@ export class CustomerHasFollowUpsError extends Error {
     this.name = "CustomerHasFollowUpsError";
   }
 }
+
+// 客户阶段流转不合法，或并发更新时阶段已经变化
+export class CustomerStageTransitionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CustomerStageTransitionError";
+  }
+}
+
+// 客户存在阶段变更记录，不能删除
+export class CustomerHasStageLogsError extends Error {
+  constructor() {
+    super("该客户存在阶段变更记录，无法删除");
+    this.name = "CustomerHasStageLogsError";
+  }
+}

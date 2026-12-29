@@ -15,9 +15,9 @@ import {
 import { createActionsColumn } from "@/components/data-table/actions-column";
 import { Button } from "@/components/ui/button";
 
-import { formatDateTime } from "@/lib/format-date";
+import { formatDateTimeMinute } from "@/lib/format-date";
 
-import { getCustomerSourceLabel } from "../constants";
+import { getCustomerSourceLabel, getCustomerStageLabel } from "../constants";
 
 import type { CustomerListRow } from "../types";
 
@@ -77,29 +77,29 @@ export function createCustomerColumns({
 ColumnDef<any, CustomerListRow>[] {
   return [
     {
-      accessorKey: "id",
-      header: "客户编号",
-      cell: ({ row }) => (
-        <span className="font-mono text-sm">{row.original.id}</span>
-      ),
-    },
-
-    {
       accessorKey: "name",
       header: ({ column }) => (
-        <SortableHeader column={column} title="客户姓名" />
+        <SortableHeader column={column} title="客户" />
       ),
       cell: ({ row }) => (
-        <span className="font-medium">{row.original.name}</span>
+        <div className="space-y-0.5">
+          <p className="font-medium">{row.original.name}</p>
+          <p className="text-xs text-muted-foreground">
+            {row.original.phone}
+          </p>
+        </div>
       ),
     },
 
     {
-      accessorKey: "phone",
-      header: "联系电话",
-      cell: ({ row }) => row.original.phone,
+      accessorKey: "stage",
+      header: "阶段",
+      cell: ({ row }) => (
+        <span className="text-sm">
+          {getCustomerStageLabel(row.original.stage)}
+        </span>
+      ),
     },
-
     {
       accessorKey: "source",
       header: "客户来源",
@@ -119,17 +119,6 @@ ColumnDef<any, CustomerListRow>[] {
     },
 
     {
-      accessorKey: "createdAt",
-      header: ({ column }) => (
-        <SortableHeader column={column} title="创建时间" />
-      ),
-      cell: ({ row }) => (
-        <span className="text-sm text-muted-foreground">
-          {formatDateTime(row.original.createdAt)}
-        </span>
-      ),
-    },
-    {
       accessorKey: "lastFollowAt",
       header: ({ column }) => (
         <SortableHeader column={column} title="最近跟进" />
@@ -137,7 +126,7 @@ ColumnDef<any, CustomerListRow>[] {
       cell: ({ row }) => (
         <span className="text-sm text-muted-foreground">
           {row.original.lastFollowAt
-            ? formatDateTime(row.original.lastFollowAt)
+            ? formatDateTimeMinute(row.original.lastFollowAt)
             : "暂无跟进"}
         </span>
       ),
@@ -150,7 +139,7 @@ ColumnDef<any, CustomerListRow>[] {
       cell: ({ row }) => (
         <span className="text-sm text-muted-foreground">
           {row.original.nextFollowAt
-            ? formatDateTime(row.original.nextFollowAt)
+            ? formatDateTimeMinute(row.original.nextFollowAt)
             : "未安排"}
         </span>
       ),
@@ -160,6 +149,7 @@ ColumnDef<any, CustomerListRow>[] {
         label: "查看",
         icon: Eye,
         onClick: onView,
+        hidden: canFollow,
       },
       {
         label: "跟进",

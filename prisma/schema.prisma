@@ -38,6 +38,7 @@ model User {
   createdCustomers  Customer[]         @relation("CustomerCreator")
   // 用户创建的客户跟进记录
   customerFollowUps CustomerFollowUp[] @relation("FollowUpCreator")
+  customerStageLogs CustomerStageLog[] @relation("CustomerStageLogCreator")
 
   @@unique([email])
   @@map("user")
@@ -253,12 +254,17 @@ model Customer {
   lastFollowAt DateTime? @map("last_follow_at") @db.Timestamptz(6)
 
   // 下次跟进时间
-  nextFollowAt DateTime?          @map("next_follow_at") @db.Timestamptz(6)
+  nextFollowAt DateTime? @map("next_follow_at") @db.Timestamptz(6)
+
+  stage          String             @default("new") @db.VarChar(20)
+  stageChangedAt DateTime?          @map("stage_changed_at") @db.Timestamptz(6)
+  stageLogs      CustomerStageLog[]
   // 一个客户可以拥有多条跟进记录
-  followUps    CustomerFollowUp[]
+  followUps      CustomerFollowUp[]
 
   @@index([ownerId, createdAt])
   @@index([ownerId, nextFollowAt])
+  @@index([ownerId, stage])
   @@map("customers")
 }
 
@@ -293,4 +299,20 @@ model CustomerFollowUp {
 
   @@index([customerId, createdAt])
   @@map("customer_follow_ups")
+}
+
+model CustomerStageLog {
+  id          BigInt   @id @default(autoincrement())
+  customerId  BigInt   @map("customer_id")
+  fromStage   String   @map("from_stage") @db.VarChar(20)
+  toStage     String   @map("to_stage") @db.VarChar(20)
+  reason      String?  @db.VarChar(500)
+  createdById String   @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  customer  Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy User     @relation("CustomerStageLogCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([customerId, createdAt])
+  @@map("customer_stage_logs")
 }

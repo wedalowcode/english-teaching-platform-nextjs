@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   CUSTOMER_PAGE_SIZES,
   CUSTOMER_SORT_FIELDS,
+  CUSTOMER_STAGE_VALUES,
 } from "./constants";
 
 // 客户列表查询参数
@@ -32,12 +33,13 @@ export const customerListParamsSchema = z.object({
   order: z.enum(["asc", "desc"]).default("desc"),
 
   followUp: z.enum(["today"]).optional(),
+
+  // 阶段筛选
+  stage: z.enum(CUSTOMER_STAGE_VALUES).optional(),
 });
 
 // 推导查询参数类型
-export type CustomerListParams = z.infer<
-  typeof customerListParamsSchema
->;
+export type CustomerListParams = z.infer<typeof customerListParamsSchema>;
 
 // 新增客户表单校验
 export const createCustomerSchema = z.object({
@@ -54,27 +56,17 @@ export const createCustomerSchema = z.object({
     .trim()
     .min(1, "请输入联系电话")
     .max(20, "联系电话不能超过20个字符")
-    .regex(
-      /^[0-9+\-() ]+$/,
-      "联系电话只能包含数字、空格、加号、括号和连字符",
-    )
+    .regex(/^[0-9+\-() ]+$/, "联系电话只能包含数字、空格、加号、括号和连字符")
     .refine(
       (value) => (value.match(/[0-9]/g)?.length ?? 0) >= 7,
       "联系电话至少需要7位数字",
     ),
 
   // 客户来源
-  source: z.enum([
-    "douyin",
-    "wechat_video",
-    "referral",
-    "other",
-  ]),
+  source: z.enum(["douyin", "wechat_video", "referral", "other"]),
 
   // 客户负责人
-  ownerId: z
-    .string()
-    .min(1, "请选择客户负责人"),
+  ownerId: z.string().min(1, "请选择客户负责人"),
 });
 
 // 负责人搜索参数，关键字为空时返回默认候选人
@@ -83,9 +75,7 @@ export const customerOwnerSearchSchema = z.object({
 });
 
 // 推导新增客户表单类型
-export type CreateCustomerValues = z.infer<
-  typeof createCustomerSchema
->;
+export type CreateCustomerValues = z.infer<typeof createCustomerSchema>;
 
 // 推导负责人搜索参数类型
 export type CustomerOwnerSearchParams = z.infer<
@@ -93,13 +83,10 @@ export type CustomerOwnerSearchParams = z.infer<
 >;
 
 // 修改客户表单校验
-export const updateCustomerSchema =
-  createCustomerSchema;
+export const updateCustomerSchema = createCustomerSchema;
 
 // 推导修改客户表单类型
-export type UpdateCustomerValues = z.infer<
-  typeof updateCustomerSchema
->;
+export type UpdateCustomerValues = z.infer<typeof updateCustomerSchema>;
 
 // 跟进方式
 export const CUSTOMER_FOLLOW_UP_METHODS = [
@@ -120,10 +107,7 @@ export const createCustomerFollowUpSchema = z.object({
     .max(5000, "跟进内容不能超过5000个字符"),
 
   // 接收 ISO 时间字符串，空字符串表示不设置下次跟进时间
-  nextFollowAt: z.union([
-    z.literal(""),
-    z.iso.datetime({ offset: true }),
-  ]),
+  nextFollowAt: z.union([z.literal(""), z.iso.datetime({ offset: true })]),
 });
 
 export type CreateCustomerFollowUpValues = z.infer<
@@ -135,7 +119,26 @@ export type CustomerFollowUpMethod =
   (typeof CUSTOMER_FOLLOW_UP_METHODS)[number];
 
 // 跟进表单校验：表单里是不带时区的本地时间字符串
-export const customerFollowUpFormSchema =
-  createCustomerFollowUpSchema.extend({
-    nextFollowAt: z.string(),
+export const customerFollowUpFormSchema = createCustomerFollowUpSchema.extend({
+  nextFollowAt: z.string(),
+});
+
+export const changeCustomerStageSchema = z
+  .object({
+    customerId: z.string().min(1),
+    toStage: z.enum(CUSTOMER_STAGE_VALUES),
+    reason: z.string().max(500).optional(),
+  })
+  .superRefine((values, ctx) => {
+    if (values.toStage === "lost" && !values.reason?.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["reason"],
+        message: "流失时必须填写原因",
+      });
+    }
   });
+
+export type ChangeCustomerStageValues = z.infer<
+  typeof changeCustomerStageSchema
+>;

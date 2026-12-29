@@ -18,13 +18,14 @@ type Props = {
   customerId: string;
   open: boolean;
   canFollow: boolean;
+  onSaved?: () => void;
 };
 
 const methodOptions = Object.entries(CUSTOMER_FOLLOW_UP_METHOD_LABELS).map(
   ([value, label]) => ({ value, label }),
 );
 
-export function CustomerFollowUpPanel({ customerId, open, canFollow }: Props) {
+export function CustomerFollowUpPanel({ customerId, open, canFollow, onSaved }: Props) {
   const [rows, setRows] = useState<CustomerFollowUpListRow[] | null>(null);
   const [error, setError] = useState("");
   // 保存成功后加 1：重新查询，同时重置表单
@@ -77,6 +78,7 @@ export function CustomerFollowUpPanel({ customerId, open, canFollow }: Props) {
           onSuccess={() => {
             toast.success("跟进记录添加成功");
             setVersion((v) => v + 1);
+            onSaved?.();
           }}
         >
           <SelectField<CreateCustomerFollowUpValues>

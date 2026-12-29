@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,12 +10,18 @@ import { useTableUrlState } from "./use-table-url-state";
 type DataTableSearchProps = {
   value: string;
   placeholder: string;
+  children?: ReactNode; // 额外的筛选条件
+  actions?: ReactNode; // 右侧按钮
+  resetKeys?: string[]; // 重置时一并清除的 URL 参数
 };
 
-// 通用关键字查询框，负责输入状态与 URL 查询参数同步
+// 通用关键字查询框，负责输入状态、筛选插槽与 URL 查询参数同步
 export function DataTableSearch({
   value,
   placeholder,
+  children,
+  actions,
+  resetKeys = [],
 }: DataTableSearchProps) {
   const updateUrl = useTableUrlState();
   const [search, setSearch] = useState(value);
@@ -27,38 +33,39 @@ export function DataTableSearch({
     setSearch(value);
   }
 
-  function submit(q: string) {
-    updateUrl({ q: q.trim() || null }, true);
+  function submit() {
+    updateUrl({ q: search.trim() || null }, true);
+  }
+
+  function reset() {
+    setSearch("");
+    updateUrl(
+      Object.fromEntries(["q", ...resetKeys].map((key) => [key, null])),
+      true,
+    );
   }
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+    <div className="flex flex-wrap items-center gap-2">
       <Input
         placeholder={placeholder}
         value={search}
         maxLength={100}
-        className="sm:max-w-sm"
+        className="w-full sm:w-64"
         onChange={(event) => setSearch(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            submit(search);
-          }
+          if (event.key === "Enter") submit();
         }}
       />
 
-      <div className="flex items-center gap-2">
-        <Button onClick={() => submit(search)}>查询</Button>
+      {children}
 
-        <Button
-          variant="outline"
-          onClick={() => {
-            setSearch("");
-            submit("");
-          }}
-        >
-          重置
-        </Button>
-      </div>
+      <Button onClick={submit}>查询</Button>
+      <Button variant="outline" onClick={reset}>
+        重置
+      </Button>
+
+      {actions && <div className="ml-auto">{actions}</div>}
     </div>
   );
 }

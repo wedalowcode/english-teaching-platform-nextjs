@@ -1,3 +1,4 @@
+import type { CustomerStage } from "./constants";
 // 客户列表数据类型
 export type CustomerListRow = {
   id: string;
@@ -15,6 +16,7 @@ export type CustomerListRow = {
   updatedAt: Date;
   lastFollowAt: Date | null;
   nextFollowAt: Date | null;
+  stage: CustomerStage;
 };
 
 // 客户负责人候选项
@@ -32,4 +34,14 @@ export type CustomerFollowUpListRow = {
   nextFollowAt: Date | null;
   createdAt: Date;
   createdByName: string;
+};
+
+// 客户阶段变更历史行
+export type CustomerStageLogRow = {
+  id: string;
+  fromStage: CustomerStage;
+  toStage: CustomerStage;
+  reason: string | null;
+  createdById: string;
+  createdAt: Date;
 };
