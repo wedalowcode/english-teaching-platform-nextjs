@@ -64,27 +64,6 @@ export const createRoleSchema = updateRoleSchema.extend({
 // 根据 Schema 推导新增角色的数据类型
 export type CreateRoleValues = z.infer<typeof createRoleSchema>;
 
-// 角色详情展示
-export const viewRoleSchema = z.object({
-  // 角色名称
-  name: z.string(),
-
-  // 角色编码
-  code: z.string(),
-
-  // 角色描述
-  description: z.string(),
-
-  // 角色类型
-  roleType: z.string(),
-
-  // 创建时间
-  createdAt: z.string(),
-});
-
-// 根据 Schema 推导详情展示类型
-export type ViewRoleValues = z.infer<typeof viewRoleSchema>;
-
 // 角色成员列表查询参数
 export const roleMemberListParamsSchema = z.object({
   // 当前页码

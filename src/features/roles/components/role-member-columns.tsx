@@ -2,7 +2,9 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 
-import { Button } from "@/components/ui/button";
+import { UserMinus } from "lucide-react";
+
+import { createActionsColumn } from "@/components/data-table/actions-column";
 
 import { getUserStatusLabel } from "@/features/users/constants";
 import { formatDateTime } from "@/lib/format-date";
@@ -73,20 +75,14 @@ export function createRoleMemberColumns(
     // 没有分配用户权限时，整个操作列都不显示
     ...(actions.can("role:assign_users")
       ? [
-          {
-            id: "actions",
-            header: "操作",
-            cell: ({ row }: { row: { original: RoleMemberListRow } }) => (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-red-600"
-                onClick={() => actions.onRemove(row.original)}
-              >
-                移除
-              </Button>
-            ),
-          },
+          createActionsColumn<RoleMemberListRow>([
+            {
+              label: "移除",
+              icon: UserMinus,
+              onClick: actions.onRemove,
+              destructive: true,
+            },
+          ]),
         ]
       : []),
   ];

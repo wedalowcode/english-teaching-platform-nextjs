@@ -25,11 +25,12 @@ type ServerTableOptions<TData extends RowData> = {
   // TanStack Table v9 的第一个泛型参数是 features，列定义无法预知启用的特性
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   columns: ColumnDef<any, TData>[];
+  // 不传 sort / order 时表示该表格不支持排序
   params: {
     page: number;
     pageSize: number;
-    sort: string;
-    order: "asc" | "desc";
+    sort?: string;
+    order?: "asc" | "desc";
   };
   getRowId: (row: TData) => string;
   defaultSort?: string;
@@ -52,11 +53,14 @@ export function useServerTable<TData extends RowData>({
     pageSize: params.pageSize,
   };
 
+  // 是否支持服务端排序
+  const sortable = params.sort !== undefined;
+
   // 当前排序状态
   const sorting: SortingState = [
     {
-      id: params.sort,
-      desc: params.order === "desc",
+      id: params.sort ?? defaultSort,
+      desc: (params.order ?? "desc") === "desc",
     },
   ];
 
@@ -67,7 +71,8 @@ export function useServerTable<TData extends RowData>({
     columns,
 
     manualPagination: true,
-    manualSorting: true,
+    manualSorting: sortable,
+    enableSorting: sortable,
 
     // 不允许第三次点击取消排序
     enableSortingRemoval: false,
@@ -78,13 +83,12 @@ export function useServerTable<TData extends RowData>({
 
     state: {
       pagination,
-      sorting,
+      ...(sortable ? { sorting } : {}),
     },
 
     // 分页变化时更新 URL
     onPaginationChange: (updater) => {
-      const next =
-        typeof updater === "function" ? updater(pagination) : updater;
+      const next = typeof updater === "function" ? updater(pagination) : updater;
 
       updateUrl({
         page: next.pageIndex + 1,
@@ -93,18 +97,25 @@ export function useServerTable<TData extends RowData>({
     },
 
     // 排序变化时更新 URL
-    onSortingChange: (updater) => {
-      const next = typeof updater === "function" ? updater(sorting) : updater;
+    ...(sortable
+      ? {
+          onSortingChange: (
+            updater: SortingState | ((old: SortingState) => SortingState),
+          ) => {
+            const next =
+              typeof updater === "function" ? updater(sorting) : updater;
 
-      const first = next[0];
+            const first = next[0];
 
-      updateUrl(
-        {
-          sort: first?.id ?? defaultSort,
-          order: first?.desc ? "desc" : "asc",
-        },
-        true,
-      );
-    },
+            updateUrl(
+              {
+                sort: first?.id ?? defaultSort,
+                order: first?.desc ? "desc" : "asc",
+              },
+              true,
+            );
+          },
+        }
+      : {}),
   });
 }

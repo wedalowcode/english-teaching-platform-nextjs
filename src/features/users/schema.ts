@@ -109,19 +109,6 @@ export type EditUserFormValues = z.infer<
   typeof editUserFormSchema
 >;
 
-// 用户详情展示
-export const viewUserSchema = z.object({
-  name: z.string(),
-  email: z.string(),
-  phone: z.string(),
-  status: z.string(),
-  createdAt: z.string(),
-});
-
-export type ViewUserValues = z.infer<
-  typeof viewUserSchema
->;
-
 export const resetUserPasswordSchema = z
   .object({
     password: z

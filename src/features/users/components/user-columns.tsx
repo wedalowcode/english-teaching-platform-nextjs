@@ -1,19 +1,24 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, MoreHorizontal } from "lucide-react";
-
-import { Button } from "@/components/ui/button";
 
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Eye,
+  KeyRound,
+  Pencil,
+  Power,
+  Trash2,
+} from "lucide-react";
+
+import { createActionsColumn } from "@/components/data-table/actions-column";
+import { Button } from "@/components/ui/button";
+
+import { formatDateTime } from "@/lib/format-date";
 
 import { getUserStatusLabel } from "../constants";
-import { formatDateTime } from "@/lib/format-date";
 
 import type { UserListRow } from "../types";
 
@@ -123,90 +128,42 @@ export function createUserColumns(
       ),
     },
 
-    // 操作列
-    {
-      id: "actions",
-      header: "操作",
-      cell: ({ row }) => {
-        const user = row.original;
-
-        const canView = actions.can("user:read");
-        const canEdit = actions.can("user:update");
-        const canDelete = actions.can("user:delete");
-        const canResetPassword = actions.can("user:reset_password");
-        const canChangeStatus = actions.can("user:change_status");
-
-        // 下拉菜单里只要有一项可用就显示
-        const hasMoreActions =
-          canDelete || canResetPassword || canChangeStatus;
-
-        return (
-          <div className="flex items-center gap-1">
-            {canView && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => actions.onView(user)}
-              >
-                查看
-              </Button>
-            )}
-
-            {canEdit && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => actions.onEdit(user)}
-              >
-                修改
-              </Button>
-            )}
-
-            {hasMoreActions && (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="更多操作"
-                    />
-                  }
-                >
-                  <MoreHorizontal />
-                </DropdownMenuTrigger>
-
-                <DropdownMenuContent align="end">
-                  {canDelete && (
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onClick={() => actions.onDelete(user)}
-                    >
-                      删除
-                    </DropdownMenuItem>
-                  )}
-
-                  {canResetPassword && (
-                    <DropdownMenuItem
-                      onClick={() => actions.onResetPassword(user)}
-                    >
-                      重置密码
-                    </DropdownMenuItem>
-                  )}
-
-                  {canChangeStatus && (
-                    <DropdownMenuItem
-                      onClick={() => actions.onToggleStatus(user)}
-                    >
-                      {user.status === "active" ? "禁用账号" : "启用账号"}
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
-        );
+    createActionsColumn<UserListRow>([
+      {
+        label: "查看",
+        icon: Eye,
+        onClick: actions.onView,
+        hidden: !actions.can("user:read"),
       },
-    },
+      {
+        label: "修改",
+        icon: Pencil,
+        onClick: actions.onEdit,
+        hidden: !actions.can("user:update"),
+      },
+      {
+        label: "重置密码",
+        icon: KeyRound,
+        onClick: actions.onResetPassword,
+        hidden: !actions.can("user:reset_password"),
+        more: true,
+      },
+      {
+        label: (user) => (user.status === "active" ? "禁用账号" : "启用账号"),
+        icon: Power,
+        onClick: actions.onToggleStatus,
+        hidden: !actions.can("user:change_status"),
+        more: true,
+      },
+      {
+        label: "删除",
+        icon: Trash2,
+        onClick: actions.onDelete,
+        hidden: !actions.can("user:delete"),
+        more: true,
+        destructive: true,
+        separatorBefore: true,
+      },
+    ]),
   ];
 }

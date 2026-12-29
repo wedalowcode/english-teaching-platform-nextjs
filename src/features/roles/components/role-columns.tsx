@@ -6,22 +6,21 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  MoreHorizontal,
+  Eye,
+  Pencil,
+  ShieldCheck,
+  Trash2,
+  Users,
 } from "lucide-react";
 
+import { createActionsColumn } from "@/components/data-table/actions-column";
 import { Button } from "@/components/ui/button";
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { formatDateTime } from "@/lib/format-date";
+
+import { getRoleTypeLabel } from "../constants";
 
 import type { RoleListRow } from "../types";
-import { getRoleTypeLabel } from "../constants";
-import { formatDateTime } from "@/lib/format-date";
 
 import type { PermissionCode } from "@/features/permissions/constants";
 
@@ -35,6 +34,7 @@ export type RoleColumnActions = {
   // 判断当前用户是否拥有指定权限
   can: (code: PermissionCode) => boolean;
 };
+
 // 可排序的表头
 function SortableHeader({
   column,
@@ -72,7 +72,7 @@ function SortableHeader({
 // TanStack Table v9 的第一个泛型参数是 features，
 // 列定义无法预知表格启用了哪些 features，因此这里放宽为 any
 export function createRoleColumns(
-  actions: RoleColumnActions
+  actions: RoleColumnActions,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): ColumnDef<any, RoleListRow>[] {
   return [
@@ -132,97 +132,45 @@ export function createRoleColumns(
       ),
     },
 
-    // 操作列
-    {
-      id: "actions",
-      header: "操作",
-      cell: ({ row }) => {
-        const role = row.original;
-
-        const canView = actions.can("role:read");
-        const canEdit = actions.can("role:update");
-        const canAssignUsers = actions.can("role:assign_users");
-        const canAssignPermissions = actions.can("role:assign_permission");
-        const canDelete = actions.can("role:delete");
-
-        // 下拉菜单里只要有一项可用就显示
-        const hasMoreActions =
-          canAssignUsers || canAssignPermissions || canDelete;
-
-        return (
-          <div className="flex items-center gap-1">
-            {canView && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => actions.onView(role)}
-              >
-                查看
-              </Button>
-            )}
-
-            {canEdit && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={role.isSystem}
-                onClick={() => actions.onEdit(role)}
-              >
-                修改
-              </Button>
-            )}
-
-            {hasMoreActions && (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="更多操作"
-                    />
-                  }
-                >
-                  <MoreHorizontal />
-                </DropdownMenuTrigger>
-
-                <DropdownMenuContent align="end">
-                  {canAssignUsers && (
-                    <DropdownMenuItem
-                      onClick={() => actions.onAssignUsers(role)}
-                    >
-                      分配用户
-                    </DropdownMenuItem>
-                  )}
-
-                  {canAssignPermissions && (
-                    <DropdownMenuItem
-                      disabled={role.isSystem}
-                      onClick={() => actions.onAssignPermissions(role)}
-                    >
-                      分配权限
-                    </DropdownMenuItem>
-                  )}
-
-                  {(canAssignUsers || canAssignPermissions) && canDelete && (
-                    <DropdownMenuSeparator />
-                  )}
-
-                  {canDelete && (
-                    <DropdownMenuItem
-                      variant="destructive"
-                      disabled={role.isSystem}
-                      onClick={() => actions.onDelete(role)}
-                    >
-                      删除
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
-        );
+    createActionsColumn<RoleListRow>([
+      {
+        label: "查看",
+        icon: Eye,
+        onClick: actions.onView,
+        hidden: !actions.can("role:read"),
       },
-    },
+      {
+        label: "修改",
+        icon: Pencil,
+        onClick: actions.onEdit,
+        hidden: !actions.can("role:update"),
+        disabled: (role) => role.isSystem,
+      },
+      {
+        label: "分配用户",
+        icon: Users,
+        onClick: actions.onAssignUsers,
+        hidden: !actions.can("role:assign_users"),
+        more: true,
+      },
+      {
+        label: "分配权限",
+        icon: ShieldCheck,
+        onClick: actions.onAssignPermissions,
+        hidden: !actions.can("role:assign_permission"),
+        more: true,
+        disabled: (role) => role.isSystem,
+      },
+      {
+        label: "删除",
+        icon: Trash2,
+        onClick: actions.onDelete,
+        hidden: !actions.can("role:delete"),
+        more: true,
+        destructive: true,
+        disabled: (role) => role.isSystem,
+        separatorBefore: true,
+      },
+    ]),
   ];
 }

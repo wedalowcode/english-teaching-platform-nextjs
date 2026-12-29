@@ -1,93 +1,126 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 
-import { RoleForm } from "./role-form";
+import { FormDialog } from "@/components/common/form-dialog";
+import { TextField } from "@/components/form/fields/text-field";
+
+import { createRoleAction, updateRoleAction } from "../actions";
 
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  createRoleSchema,
+  updateRoleSchema,
+  type CreateRoleValues,
+  type UpdateRoleValues,
+} from "../schema";
+
 import type { RoleListRow } from "../types";
+
+// 新增角色的默认值
+const EMPTY_ROLE: CreateRoleValues = {
+  name: "",
+  code: "",
+  description: "",
+};
+
 type RoleFormDialogProps = {
+  // null 表示新增，传入行数据表示编辑
+  role: RoleListRow | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-} & (
-  | {
-      mode: "create";
-      role?: never;
-    }
-  | {
-      mode: "edit";
-      role: RoleListRow;
-    }
-);
+};
 
-export function RoleFormDialog(
-  props: RoleFormDialogProps
-) {
-  const {
-    open,
-    onOpenChange,
-  } = props;
-
+export function RoleFormDialog({
+  role,
+  open,
+  onOpenChange,
+}: RoleFormDialogProps) {
   const router = useRouter();
 
-  function handleSuccess() {
-    toast.success(
-      props.mode === "create"
-        ? "角色创建成功"
-        : "角色更新成功"
+  // 新增模式
+  if (!role) {
+    return (
+      <FormDialog<CreateRoleValues>
+        title="新增角色"
+        successMessage="角色创建成功"
+        open={open}
+        onOpenChange={onOpenChange}
+        mode="create"
+        columns={1}
+        schema={createRoleSchema}
+        defaultValues={EMPTY_ROLE}
+        submitText="创建角色"
+        onSubmit={async (values) => {
+          const result = await createRoleAction(values);
+
+          if (result.success) {
+            router.refresh();
+          }
+
+          return result;
+        }}
+      >
+        <TextField<CreateRoleValues>
+          name="name"
+          label="角色名称"
+          placeholder="请输入角色名称"
+          required
+        />
+
+        <TextField<CreateRoleValues>
+          name="code"
+          label="角色编码"
+          placeholder="例如：teacher"
+          description="只能使用小写字母、数字和下划线，必须以小写字母开头；创建后不可修改。"
+          required
+        />
+
+        <TextField<CreateRoleValues>
+          name="description"
+          label="角色描述"
+          placeholder="选填，最多200个字符"
+        />
+      </FormDialog>
     );
-
-    // 关闭弹窗
-    onOpenChange(false);
-
-    // 重新获取服务端角色列表
-    router.refresh();
   }
 
+  // 编辑模式
   return (
-    <Dialog
+    <FormDialog<UpdateRoleValues>
+      title="编辑角色"
+      successMessage="角色更新成功"
       open={open}
       onOpenChange={onOpenChange}
+      mode="edit"
+      columns={1}
+      schema={updateRoleSchema}
+      defaultValues={{
+        name: role.name,
+        description: role.description ?? "",
+      }}
+      submitText="保存修改"
+      onSubmit={async (values) => {
+        const result = await updateRoleAction(role.id, values);
+
+        if (result.success) {
+          router.refresh();
+        }
+
+        return result;
+      }}
     >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            {props.mode === "create"
-              ? "新增角色"
-              : "编辑角色"}
-          </DialogTitle>
+      <TextField<UpdateRoleValues>
+        name="name"
+        label="角色名称"
+        placeholder="请输入角色名称"
+        required
+      />
 
-          <DialogDescription>
-            {props.mode === "create"
-              ? "填写角色名称、编码和描述信息。"
-              : "修改角色名称和描述信息。"}
-          </DialogDescription>
-        </DialogHeader>
-
-        {props.mode === "create" ? (
-          <RoleForm
-            key="create"
-            mode="create"
-            onSuccess={handleSuccess}
-            onCancel={() => onOpenChange(false)}
-          />
-        ) : (
-          <RoleForm
-            key={props.role.id}
-            mode="edit"
-            role={props.role}
-            onSuccess={handleSuccess}
-            onCancel={() => onOpenChange(false)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+      <TextField<UpdateRoleValues>
+        name="description"
+        label="角色描述"
+        placeholder="选填，最多200个字符"
+      />
+    </FormDialog>
   );
 }
