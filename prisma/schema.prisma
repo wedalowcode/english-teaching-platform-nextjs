@@ -39,6 +39,7 @@ model User {
   // 用户创建的客户跟进记录
   customerFollowUps CustomerFollowUp[] @relation("FollowUpCreator")
   customerStageLogs CustomerStageLog[] @relation("CustomerStageLogCreator")
+  attachments       Attachment[]       @relation("AttachmentUploader")
 
   @@unique([email])
   @@map("user")
@@ -315,4 +316,41 @@ model CustomerStageLog {
 
   @@index([customerId, createdAt])
   @@map("customer_stage_logs")
+}
+
+model Attachment {
+  id String @id @default(uuid())
+
+  // 所属业务类型，例如 customer
+  resourceType String @map("resource_type") @db.VarChar(30)
+
+  // 所属业务记录 ID
+  resourceId String @map("resource_id") @db.VarChar(64)
+
+  // 原始文件名
+  originalName String @map("original_name") @db.VarChar(200)
+
+  // 文件在磁盘上的存储路径标识
+  storageKey String @unique @map("storage_key")
+
+  // 文件 MIME 类型
+  mimeType String @map("mime_type") @db.VarChar(100)
+
+  // 文件大小，单位字节
+  size Int
+
+  // 上传人
+  uploadedById String @map("uploaded_by_id")
+
+  // 上传时间
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // 删除时间，非空表示已经删除
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  uploadedBy User @relation("AttachmentUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  // 根据业务对象查询附件
+  @@index([resourceType, resourceId, createdAt])
+  @@map("attachments")
 }

@@ -4,16 +4,17 @@ import { requireUser } from "@/features/auth/session";
 
 import { getAuditActor } from "@/features/audit/context";
 
-import {
-  can,
-  PermissionDeniedError,
-} from "@/features/permissions/access";
+import { can } from "@/features/permissions/access";
 
 import { LastSuperAdminMemberError } from "@/features/roles/errors";
 
+import {
+  businessErrorRule,
+  permissionDeniedRule,
+  prismaCodeRule,
+  toActionFailure,
+} from "@/lib/action-failure";
 import { getFieldErrors } from "@/lib/form-errors";
-import { logError } from "@/lib/log-error";
-import { prismaCode } from "@/lib/prisma-error";
 
 import {
   createUser,
@@ -82,32 +83,21 @@ export async function createUserAction(
       message: "用户创建成功",
     };
   } catch (error) {
-    // 权限不足
-    if (error instanceof PermissionDeniedError) {
-      return {
-        success: false,
-        message: "无权执行此操作",
-      };
-    }
-
-    // 邮箱冲突是预期内的业务结果
-    if (error instanceof EmailAlreadyUsedError) {
-      return {
-        success: false,
-        message: "邮箱已经被使用",
-        fieldErrors: {
-          email: "该邮箱已经被使用",
-        },
-      };
-    }
-
-    // 到这里仍无法识别，说明是未知异常
-    const errorId = logError("createUserAction", error);
-
-    return {
-      success: false,
-      message: `创建用户失败，请稍后重试（错误编号：${errorId}）`,
-    };
+    return toActionFailure("createUserAction", error, {
+      fallbackMessage: "创建用户失败，请稍后重试",
+      rules: [
+        // 权限不足
+        permissionDeniedRule,
+        // 邮箱冲突是预期内的业务结果
+        businessErrorRule(EmailAlreadyUsedError, () => ({
+          success: false,
+          message: "邮箱已经被使用",
+          fieldErrors: {
+            email: "该邮箱已经被使用",
+          },
+        })),
+      ],
+    });
   }
 }
 
@@ -149,59 +139,20 @@ export async function updateUserAction(
       message: "用户资料已更新",
     };
   } catch (error) {
-    // 权限不足
-    if (error instanceof PermissionDeniedError) {
-      return {
-        success: false,
-        message: "无权执行此操作",
-      };
-    }
-
-    // 不能管理权限超出自身范围的用户
-    if (error instanceof ProtectedUserScopeError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    // 不能禁用最后一名启用的超级管理员
-    if (error instanceof LastSuperAdminMemberError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    const code = prismaCode(error);
-
-    // 并发事务冲突
-    if (code === "P2034") {
-      return {
-        success: false,
-        message: "操作冲突，请稍后重试",
-      };
-    }
-
-    // P2025：记录不存在，通常是列表已经过期
-    if (code === "P2025") {
-      return {
-        success: false,
-        message: "用户不存在或已被删除，请刷新列表",
-      };
-    }
-
-    // 到这里仍无法识别，说明是未知异常
-    const errorId = logError(
-      "updateUserAction",
-      error,
-      { userId },
-    );
-
-    return {
-      success: false,
-      message: `修改用户失败，请稍后重试（错误编号：${errorId}）`,
-    };
+    return toActionFailure("updateUserAction", error, {
+      fallbackMessage: "修改用户失败，请稍后重试",
+      context: { userId },
+      rules: [
+        permissionDeniedRule,
+        businessErrorRule(ProtectedUserScopeError),
+        businessErrorRule(LastSuperAdminMemberError),
+        prismaCodeRule("P2034", "操作冲突，请稍后重试"),
+        prismaCodeRule(
+          "P2025",
+          "用户不存在或已被删除，请刷新列表",
+        ),
+      ],
+    });
   }
 }
 
@@ -246,50 +197,23 @@ export async function resetUserPasswordAction(
       message: "密码已重置，该用户需要重新登录",
     };
   } catch (error) {
-    // 权限不足
-    if (error instanceof PermissionDeniedError) {
-      return {
-        success: false,
-        message: "无权执行此操作",
-      };
-    }
-
-    // 不能管理权限超出自身范围的用户
-    if (error instanceof ProtectedUserScopeError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    // 第三方登录创建的账号没有密码，属于业务结果而不是系统异常
-    if (error instanceof CredentialAccountNotFoundError) {
-      return {
-        success: false,
-        message: "该用户没有密码账号，无法重置密码",
-      };
-    }
-
-    const code = prismaCode(error);
-
-    if (code === "P2025") {
-      return {
-        success: false,
-        message: "用户不存在或已被删除，请刷新列表",
-      };
-    }
-
-    // 到这里仍无法识别，说明是未知异常
-    const errorId = logError(
-      "resetUserPasswordAction",
-      error,
-      { userId },
-    );
-
-    return {
-      success: false,
-      message: `重置密码失败，请稍后重试（错误编号：${errorId}）`,
-    };
+    return toActionFailure("resetUserPasswordAction", error, {
+      fallbackMessage: "重置密码失败，请稍后重试",
+      context: { userId },
+      rules: [
+        permissionDeniedRule,
+        businessErrorRule(ProtectedUserScopeError),
+        // 第三方登录创建的账号没有密码，属于业务结果而不是系统异常
+        businessErrorRule(CredentialAccountNotFoundError, () => ({
+          success: false,
+          message: "该用户没有密码账号，无法重置密码",
+        })),
+        prismaCodeRule(
+          "P2025",
+          "用户不存在或已被删除，请刷新列表",
+        ),
+      ],
+    });
   }
 }
 
@@ -325,68 +249,25 @@ export async function deleteUserAction(
       message: "用户已删除",
     };
   } catch (error) {
-    // 权限不足
-    if (error instanceof PermissionDeniedError) {
-      return {
-        success: false,
-        message: "无权执行此操作",
-      };
-    }
-
-    // 不能管理权限超出自身范围的用户
-    if (error instanceof ProtectedUserScopeError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    // 不能删除最后一名启用的超级管理员
-    if (error instanceof LastSuperAdminMemberError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    const code = prismaCode(error);
-
-    // 并发事务冲突
-    if (code === "P2034") {
-      return {
-        success: false,
-        message: "操作冲突，请稍后重试",
-      };
-    }
-
-    // P2025：目标记录已经不存在
-    if (code === "P2025") {
-      return {
-        success: false,
-        message: "用户不存在或已被删除，请刷新列表",
-      };
-    }
-
-    // P2003：外键约束失败，说明该用户已经产生业务数据
-    if (code === "P2003") {
-      return {
-        success: false,
-        message:
+    return toActionFailure("deleteUserAction", error, {
+      fallbackMessage: "删除用户失败，请稍后重试",
+      context: { userId },
+      rules: [
+        permissionDeniedRule,
+        businessErrorRule(ProtectedUserScopeError),
+        businessErrorRule(LastSuperAdminMemberError),
+        prismaCodeRule("P2034", "操作冲突，请稍后重试"),
+        prismaCodeRule(
+          "P2025",
+          "用户不存在或已被删除，请刷新列表",
+        ),
+        // 外键约束失败，说明该用户已经产生业务数据
+        prismaCodeRule(
+          "P2003",
           "该用户已有关联业务数据，无法删除，请改为禁用",
-      };
-    }
-
-    // 到这里仍无法识别，说明是未知异常
-    const errorId = logError(
-      "deleteUserAction",
-      error,
-      { userId },
-    );
-
-    return {
-      success: false,
-      message: `删除用户失败，请稍后重试（错误编号：${errorId}）`,
-    };
+        ),
+      ],
+    });
   }
 }
 
@@ -435,61 +316,22 @@ export async function changeUserStatusAction(
           : "用户已禁用",
     };
   } catch (error) {
-    // 权限不足
-    if (error instanceof PermissionDeniedError) {
-      return {
-        success: false,
-        message: "无权执行此操作",
-      };
-    }
-
-    // 不能管理权限超出自身范围的用户
-    if (error instanceof ProtectedUserScopeError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    // 不能禁用最后一名启用的超级管理员
-    if (error instanceof LastSuperAdminMemberError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    const code = prismaCode(error);
-
-    // 并发事务冲突
-    if (code === "P2034") {
-      return {
-        success: false,
-        message: "操作冲突，请稍后重试",
-      };
-    }
-
-    // 用户不存在
-    if (code === "P2025") {
-      return {
-        success: false,
-        message: "用户不存在或已被删除，请刷新列表",
-      };
-    }
-
-    // 到这里仍无法识别，说明是未知异常
-    const errorId = logError(
-      "changeUserStatusAction",
-      error,
-      {
+    return toActionFailure("changeUserStatusAction", error, {
+      fallbackMessage: "修改账号状态失败，请稍后重试",
+      context: {
         userId,
         status: parsed.data.status,
       },
-    );
-
-    return {
-      success: false,
-      message: `修改账号状态失败，请稍后重试（错误编号：${errorId}）`,
-    };
+      rules: [
+        permissionDeniedRule,
+        businessErrorRule(ProtectedUserScopeError),
+        businessErrorRule(LastSuperAdminMemberError),
+        prismaCodeRule("P2034", "操作冲突，请稍后重试"),
+        prismaCodeRule(
+          "P2025",
+          "用户不存在或已被删除，请刷新列表",
+        ),
+      ],
+    });
   }
 }

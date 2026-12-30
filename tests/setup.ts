@@ -3,7 +3,19 @@ import {
   beforeEach,
 } from "vitest";
 
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { prisma } from "@/lib/prisma";
+
+// 测试上传文件写入独立临时目录，避免污染项目 uploads
+const testUploadDir = join(
+  tmpdir(),
+  "english-teaching-platform-test-uploads",
+);
+
+process.env.UPLOAD_DIR = testUploadDir;
 
 // 检查测试数据库连接
 function assertTestDatabase() {
@@ -40,6 +52,8 @@ beforeEach(async () => {
 
   await prisma.auditLog.deleteMany();
 
+  await prisma.attachment.deleteMany();
+
   await prisma.customerStageLog.deleteMany();
 
   await prisma.customerFollowUp.deleteMany();
@@ -55,9 +69,14 @@ beforeEach(async () => {
   await prisma.role.deleteMany();
 
   await prisma.user.deleteMany();
+
+  // 清理测试上传目录
+  await rm(testUploadDir, { recursive: true, force: true });
 });
 
 // 测试结束后释放数据库连接
 afterAll(async () => {
+  await rm(testUploadDir, { recursive: true, force: true });
+
   await prisma.$disconnect();
 });

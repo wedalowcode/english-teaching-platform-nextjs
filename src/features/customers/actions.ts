@@ -6,10 +6,17 @@ import { requireUser } from "@/features/auth/session";
 
 import { getAuditActor } from "@/features/audit/context";
 
-import { can, PermissionDeniedError } from "@/features/permissions/access";
+import { CustomerHasAttachmentsError } from "@/features/files/errors";
 
+import { can } from "@/features/permissions/access";
+
+import {
+  businessErrorRule,
+  permissionDeniedRule,
+  prismaCodeRule,
+  toActionFailure,
+} from "@/lib/action-failure";
 import { getFieldErrors } from "@/lib/form-errors";
-import { prismaCode } from "@/lib/prisma-error";
 
 import type { ActionResult } from "@/components/form/types";
 
@@ -48,7 +55,6 @@ import type {
 } from "./types";
 import type { CustomerStage } from "./constants";
 
-import { logError } from "@/lib/log-error";
 // 搜索负责人
 export async function searchCustomerOwnersAction(
   input: unknown,
@@ -90,20 +96,10 @@ export async function searchCustomerOwnersAction(
       data: users,
     };
   } catch (error) {
-    if (error instanceof PermissionDeniedError) {
-      return {
-        success: false,
-        message: "无权执行此操作",
-      };
-    }
-
-    // 到这里仍无法识别，说明是未知异常
-    const errorId = logError("searchCustomerOwnersAction", error);
-
-    return {
-      success: false,
-      message: `搜索负责人失败，请稍后重试（错误编号：${errorId}）`,
-    };
+    return toActionFailure("searchCustomerOwnersAction", error, {
+      fallbackMessage: "搜索负责人失败，请稍后重试",
+      rules: [permissionDeniedRule],
+    });
   }
 }
 
@@ -148,37 +144,17 @@ export async function createCustomerAction(
       message: "客户创建成功",
     };
   } catch (error) {
-    // 权限不足
-    if (error instanceof PermissionDeniedError) {
-      return {
-        success: false,
-        message: "无权执行此操作",
-      };
-    }
-
-    // 当前数据范围不允许分配给其他人
-    if (error instanceof CustomerOwnerScopeError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    // 负责人不存在或已被禁用
-    if (error instanceof CustomerOwnerUnavailableError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    // 到这里仍无法识别，说明是未知异常
-    const errorId = logError("createCustomerAction", error);
-
-    return {
-      success: false,
-      message: `创建客户失败，请稍后重试（错误编号：${errorId}）`,
-    };
+    return toActionFailure("createCustomerAction", error, {
+      fallbackMessage: "创建客户失败，请稍后重试",
+      rules: [
+        // 权限不足
+        permissionDeniedRule,
+        // 当前数据范围不允许分配给其他人
+        businessErrorRule(CustomerOwnerScopeError),
+        // 负责人不存在或已被禁用
+        businessErrorRule(CustomerOwnerUnavailableError),
+      ],
+    });
   }
 }
 
@@ -233,61 +209,18 @@ export async function updateCustomerAction(
       message: "客户修改成功",
     };
   } catch (error) {
-    if (error instanceof PermissionDeniedError) {
-      return {
-        success: false,
-        message: "无权执行此操作",
-      };
-    }
-
-    if (error instanceof CustomerNotFoundError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    if (error instanceof CustomerOwnerScopeError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    if (error instanceof CustomerOwnerUnavailableError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    const code = prismaCode(error);
-
-    if (code === "P2034") {
-      return {
-        success: false,
-        message: "操作冲突，请稍后重试",
-      };
-    }
-
-    if (code === "P2025") {
-      return {
-        success: false,
-        message: "客户不存在或已被删除，请刷新列表",
-      };
-    }
-
-    // 到这里仍无法识别，说明是未知异常
-    const errorId = logError(
-      "updateCustomerAction",
-      error,
-      { customerId },
-    );
-
-    return {
-      success: false,
-      message: `修改客户失败，请稍后重试（错误编号：${errorId}）`,
-    };
+    return toActionFailure("updateCustomerAction", error, {
+      fallbackMessage: "修改客户失败，请稍后重试",
+      context: { customerId },
+      rules: [
+        permissionDeniedRule,
+        businessErrorRule(CustomerNotFoundError),
+        businessErrorRule(CustomerOwnerScopeError),
+        businessErrorRule(CustomerOwnerUnavailableError),
+        prismaCodeRule("P2034", "操作冲突，请稍后重试"),
+        prismaCodeRule("P2025", "客户不存在或已被删除，请刷新列表"),
+      ],
+    });
   }
 }
 
@@ -329,68 +262,20 @@ export async function deleteCustomerAction(
       message: "客户删除成功",
     };
   } catch (error) {
-    if (error instanceof PermissionDeniedError) {
-      return {
-        success: false,
-        message: "无权执行此操作",
-      };
-    }
-
-    if (error instanceof CustomerNotFoundError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    if (error instanceof CustomerHasFollowUpsError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    if (error instanceof CustomerHasStageLogsError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    const code = prismaCode(error);
-
-    if (code === "P2034") {
-      return {
-        success: false,
-        message: "操作冲突，请稍后重试",
-      };
-    }
-
-    if (code === "P2025") {
-      return {
-        success: false,
-        message: "客户不存在或已被删除，请刷新列表",
-      };
-    }
-
-    if (code === "P2003") {
-      return {
-        success: false,
-        message: "该客户存在关联数据，无法删除",
-      };
-    }
-
-    // 到这里仍无法识别，说明是未知异常
-    const errorId = logError(
-      "deleteCustomerAction",
-      error,
-      { customerId },
-    );
-
-    return {
-      success: false,
-      message: `删除客户失败，请稍后重试（错误编号：${errorId}）`,
-    };
+    return toActionFailure("deleteCustomerAction", error, {
+      fallbackMessage: "删除客户失败，请稍后重试",
+      context: { customerId },
+      rules: [
+        permissionDeniedRule,
+        businessErrorRule(CustomerNotFoundError),
+        businessErrorRule(CustomerHasFollowUpsError),
+        businessErrorRule(CustomerHasStageLogsError),
+        businessErrorRule(CustomerHasAttachmentsError),
+        prismaCodeRule("P2034", "操作冲突，请稍后重试"),
+        prismaCodeRule("P2025", "客户不存在或已被删除，请刷新列表"),
+        prismaCodeRule("P2003", "该客户存在关联数据，无法删除"),
+      ],
+    });
   }
 }
 
@@ -421,31 +306,14 @@ export async function listCustomerFollowUpsAction(
       data: rows,
     };
   } catch (error) {
-    if (error instanceof PermissionDeniedError) {
-      return {
-        success: false,
-        message: "无权执行此操作",
-      };
-    }
-
-    if (error instanceof CustomerNotFoundError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    // 到这里仍无法识别，说明是未知异常
-    const errorId = logError(
-      "listCustomerFollowUpsAction",
-      error,
-      { customerId },
-    );
-
-    return {
-      success: false,
-      message: `获取跟进记录失败，请稍后重试（错误编号：${errorId}）`,
-    };
+    return toActionFailure("listCustomerFollowUpsAction", error, {
+      fallbackMessage: "获取跟进记录失败，请稍后重试",
+      context: { customerId },
+      rules: [
+        permissionDeniedRule,
+        businessErrorRule(CustomerNotFoundError),
+      ],
+    });
   }
 }
 
@@ -495,40 +363,15 @@ export async function createCustomerFollowUpAction(
       message: "跟进记录添加成功",
     };
   } catch (error) {
-    if (error instanceof PermissionDeniedError) {
-      return {
-        success: false,
-        message: "无权执行此操作",
-      };
-    }
-
-    if (error instanceof CustomerNotFoundError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    const code = prismaCode(error);
-
-    if (code === "P2034") {
-      return {
-        success: false,
-        message: "操作冲突，请稍后重试",
-      };
-    }
-
-    // 到这里仍无法识别，说明是未知异常
-    const errorId = logError(
-      "createCustomerFollowUpAction",
-      error,
-      { customerId },
-    );
-
-    return {
-      success: false,
-      message: `新增跟进记录失败，请稍后重试（错误编号：${errorId}）`,
-    };
+    return toActionFailure("createCustomerFollowUpAction", error, {
+      fallbackMessage: "新增跟进记录失败，请稍后重试",
+      context: { customerId },
+      rules: [
+        permissionDeniedRule,
+        businessErrorRule(CustomerNotFoundError),
+        prismaCodeRule("P2034", "操作冲突，请稍后重试"),
+      ],
+    });
   }
 }
 
@@ -567,50 +410,17 @@ export async function changeCustomerStageAction(
       message: "客户阶段变更成功",
     };
   } catch (error) {
-    if (error instanceof PermissionDeniedError) {
-      return {
-        success: false,
-        message: "无权执行此操作",
-      };
-    }
-
-    if (
-      error instanceof CustomerNotFoundError ||
-      error instanceof CustomerStageTransitionError
-    ) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    const code = prismaCode(error);
-
-    if (code === "P2034") {
-      return {
-        success: false,
-        message: "操作冲突，请稍后重试",
-      };
-    }
-
-    if (code === "P2025") {
-      return {
-        success: false,
-        message: "客户不存在或已被删除，请刷新列表",
-      };
-    }
-
-    // 到这里仍无法识别，说明是未知异常
-    const errorId = logError(
-      "changeCustomerStageAction",
-      error,
-      { customerId: parsed.data.customerId },
-    );
-
-    return {
-      success: false,
-      message: `变更客户阶段失败，请稍后重试（错误编号：${errorId}）`,
-    };
+    return toActionFailure("changeCustomerStageAction", error, {
+      fallbackMessage: "变更客户阶段失败，请稍后重试",
+      context: { customerId: parsed.data.customerId },
+      rules: [
+        permissionDeniedRule,
+        businessErrorRule(CustomerNotFoundError),
+        businessErrorRule(CustomerStageTransitionError),
+        prismaCodeRule("P2034", "操作冲突，请稍后重试"),
+        prismaCodeRule("P2025", "客户不存在或已被删除，请刷新列表"),
+      ],
+    });
   }
 }
 
@@ -647,30 +457,13 @@ export async function listCustomerStageLogsAction(
       data,
     };
   } catch (error) {
-    if (error instanceof PermissionDeniedError) {
-      return {
-        success: false,
-        message: "无权执行此操作",
-      };
-    }
-
-    if (error instanceof CustomerNotFoundError) {
-      return {
-        success: false,
-        message: error.message,
-      };
-    }
-
-    // 到这里仍无法识别，说明是未知异常
-    const errorId = logError(
-      "listCustomerStageLogsAction",
-      error,
-      { customerId },
-    );
-
-    return {
-      success: false,
-      message: `获取阶段历史失败，请稍后重试（错误编号：${errorId}）`,
-    };
+    return toActionFailure("listCustomerStageLogsAction", error, {
+      fallbackMessage: "获取阶段历史失败，请稍后重试",
+      context: { customerId },
+      rules: [
+        permissionDeniedRule,
+        businessErrorRule(CustomerNotFoundError),
+      ],
+    });
   }
 }

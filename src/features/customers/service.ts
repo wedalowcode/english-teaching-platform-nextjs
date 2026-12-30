@@ -16,6 +16,8 @@ import { writeAuditLog } from "@/features/audit/service";
 
 import type { AuditActor } from "@/features/audit/types";
 
+import { CustomerHasAttachmentsError } from "@/features/files/errors";
+
 import type {
   ChangeCustomerStageValues,
   CreateCustomerFollowUpValues,
@@ -544,6 +546,19 @@ export async function deleteCustomer(customerId: string, actor: AuditActor) {
 
       if (stageLogCount > 0) {
         throw new CustomerHasStageLogsError();
+      }
+
+      // 检查客户是否存在尚未删除的附件
+      const attachmentCount = await tx.attachment.count({
+        where: {
+          resourceType: "customer",
+          resourceId: customer.id.toString(),
+          deletedAt: null,
+        },
+      });
+
+      if (attachmentCount > 0) {
+        throw new CustomerHasAttachmentsError();
       }
 
       // 删除客户
