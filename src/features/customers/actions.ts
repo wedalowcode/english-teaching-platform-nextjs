@@ -47,6 +47,8 @@ import type {
   CustomerStageLogRow,
 } from "./types";
 import type { CustomerStage } from "./constants";
+
+import { logError } from "@/lib/log-error";
 // 搜索负责人
 export async function searchCustomerOwnersAction(
   input: unknown,
@@ -95,15 +97,12 @@ export async function searchCustomerOwnersAction(
       };
     }
 
-    const code = prismaCode(error);
-
-    console.error("searchCustomerOwnersAction failed", {
-      code,
-    });
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError("searchCustomerOwnersAction", error);
 
     return {
       success: false,
-      message: "搜索负责人失败，请稍后重试",
+      message: `搜索负责人失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -173,15 +172,12 @@ export async function createCustomerAction(
       };
     }
 
-    const code = prismaCode(error);
-
-    console.error("createCustomerAction failed", {
-      code,
-    });
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError("createCustomerAction", error);
 
     return {
       success: false,
-      message: "创建客户失败，请稍后重试",
+      message: `创建客户失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -267,11 +263,6 @@ export async function updateCustomerAction(
 
     const code = prismaCode(error);
 
-    console.error("updateCustomerAction failed", {
-      customerId,
-      code,
-    });
-
     if (code === "P2034") {
       return {
         success: false,
@@ -286,9 +277,16 @@ export async function updateCustomerAction(
       };
     }
 
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "updateCustomerAction",
+      error,
+      { customerId },
+    );
+
     return {
       success: false,
-      message: "修改客户失败，请稍后重试",
+      message: `修改客户失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -361,11 +359,6 @@ export async function deleteCustomerAction(
 
     const code = prismaCode(error);
 
-    console.error("deleteCustomerAction failed", {
-      customerId,
-      code,
-    });
-
     if (code === "P2034") {
       return {
         success: false,
@@ -387,9 +380,16 @@ export async function deleteCustomerAction(
       };
     }
 
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "deleteCustomerAction",
+      error,
+      { customerId },
+    );
+
     return {
       success: false,
-      message: "删除客户失败，请稍后重试",
+      message: `删除客户失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -435,11 +435,16 @@ export async function listCustomerFollowUpsAction(
       };
     }
 
-    console.error("listCustomerFollowUpsAction failed", error);
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "listCustomerFollowUpsAction",
+      error,
+      { customerId },
+    );
 
     return {
       success: false,
-      message: "获取跟进记录失败，请稍后重试",
+      message: `获取跟进记录失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -506,11 +511,6 @@ export async function createCustomerFollowUpAction(
 
     const code = prismaCode(error);
 
-    console.error("createCustomerFollowUpAction failed", {
-      customerId,
-      code,
-    });
-
     if (code === "P2034") {
       return {
         success: false,
@@ -518,9 +518,16 @@ export async function createCustomerFollowUpAction(
       };
     }
 
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "createCustomerFollowUpAction",
+      error,
+      { customerId },
+    );
+
     return {
       success: false,
-      message: "新增跟进记录失败，请稍后重试",
+      message: `新增跟进记录失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -579,11 +586,6 @@ export async function changeCustomerStageAction(
 
     const code = prismaCode(error);
 
-    console.error("changeCustomerStageAction failed", {
-      customerId: parsed.data.customerId,
-      code,
-    });
-
     if (code === "P2034") {
       return {
         success: false,
@@ -598,9 +600,16 @@ export async function changeCustomerStageAction(
       };
     }
 
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "changeCustomerStageAction",
+      error,
+      { customerId: parsed.data.customerId },
+    );
+
     return {
       success: false,
-      message: "变更客户阶段失败，请稍后重试",
+      message: `变更客户阶段失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -652,16 +661,16 @@ export async function listCustomerStageLogsAction(
       };
     }
 
-    const code = prismaCode(error);
-
-    console.error("listCustomerStageLogsAction failed", {
-      customerId,
-      code,
-    });
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "listCustomerStageLogsAction",
+      error,
+      { customerId },
+    );
 
     return {
       success: false,
-      message: "获取阶段历史失败，请稍后重试",
+      message: `获取阶段历史失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }

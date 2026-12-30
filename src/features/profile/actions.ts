@@ -1,5 +1,6 @@
 "use server";
 
+import { logError } from "@/lib/log-error";
 import { prisma } from "@/lib/prisma";
 
 import { requireUser } from "@/features/auth/session";
@@ -41,11 +42,12 @@ export async function updateProfileAction(input: unknown) {
       message: "个人资料修改成功",
     };
   } catch (error) {
-    console.error("更新个人资料失败：", error);
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError("updateProfileAction", error);
 
     return {
       success: false,
-      message: "个人资料修改失败，请稍后重试",
+      message: `个人资料修改失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }

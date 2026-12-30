@@ -7,6 +7,7 @@ import { getAuditActor } from "@/features/audit/context";
 import { can, PermissionDeniedError } from "@/features/permissions/access";
 
 import { getFieldErrors } from "@/lib/form-errors";
+import { logError } from "@/lib/log-error";
 import { prismaCode } from "@/lib/prisma-error";
 
 import {
@@ -101,15 +102,12 @@ export async function createRoleAction(input: unknown): Promise<ActionResult> {
       };
     }
 
-    const code = prismaCode(error);
-
-    console.error("createRoleAction failed", {
-      code,
-    });
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError("createRoleAction", error);
 
     return {
       success: false,
-      message: "创建角色失败，请稍后重试",
+      message: `创建角色失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -177,15 +175,16 @@ export async function updateRoleAction(
       };
     }
 
-    const code = prismaCode(error);
-
-    console.error("updateRoleAction failed", {
-      code,
-    });
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "updateRoleAction",
+      error,
+      { roleId },
+    );
 
     return {
       success: false,
-      message: "更新角色失败，请稍后重试",
+      message: `更新角色失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -241,11 +240,6 @@ export async function deleteRoleAction(roleId: string): Promise<ActionResult> {
 
     const code = prismaCode(error);
 
-    console.error("deleteRoleAction failed", {
-      roleId,
-      code,
-    });
-
     // 目标角色已经不存在
     if (code === "P2025") {
       return {
@@ -263,9 +257,16 @@ export async function deleteRoleAction(roleId: string): Promise<ActionResult> {
       };
     }
 
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "deleteRoleAction",
+      error,
+      { roleId },
+    );
+
     return {
       success: false,
-      message: "删除角色失败，请稍后重试",
+      message: `删除角色失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -348,11 +349,6 @@ export async function addRoleMembersAction(
 
     const code = prismaCode(error);
 
-    console.error("addRoleMembersAction failed", {
-      roleId,
-      code,
-    });
-
     // 角色不存在
     if (code === "P2025") {
       return {
@@ -361,9 +357,16 @@ export async function addRoleMembersAction(
       };
     }
 
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "addRoleMembersAction",
+      error,
+      { roleId },
+    );
+
     return {
       success: false,
-      message: "添加成员失败，请稍后重试",
+      message: `添加成员失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -431,12 +434,6 @@ export async function removeRoleMemberAction(
 
     const code = prismaCode(error);
 
-    console.error("removeRoleMemberAction failed", {
-      roleId,
-      userId,
-      code,
-    });
-
     // 并发事务冲突
     if (code === "P2034") {
       return {
@@ -453,9 +450,16 @@ export async function removeRoleMemberAction(
       };
     }
 
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "removeRoleMemberAction",
+      error,
+      { roleId, userId },
+    );
+
     return {
       success: false,
-      message: "移除成员失败，请稍后重试",
+      message: `移除成员失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -503,14 +507,16 @@ export async function listSelectableUsersAction(
       };
     }
 
-    console.error("listSelectableUsersAction failed", {
-      roleId,
-      code: prismaCode(error),
-    });
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "listSelectableUsersAction",
+      error,
+      { roleId },
+    );
 
     return {
       success: false,
-      message: "查询候选用户失败，请稍后重试",
+      message: `查询候选用户失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -605,16 +611,16 @@ export async function saveRolePermissionsAction(
       };
     }
 
-    const code = prismaCode(error);
-
-    console.error("saveRolePermissionsAction failed", {
-      roleId,
-      code,
-    });
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "saveRolePermissionsAction",
+      error,
+      { roleId },
+    );
 
     return {
       success: false,
-      message: "保存权限失败，请稍后重试",
+      message: `保存权限失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }

@@ -12,6 +12,7 @@ import {
 import { LastSuperAdminMemberError } from "@/features/roles/errors";
 
 import { getFieldErrors } from "@/lib/form-errors";
+import { logError } from "@/lib/log-error";
 import { prismaCode } from "@/lib/prisma-error";
 
 import {
@@ -100,14 +101,12 @@ export async function createUserAction(
       };
     }
 
-    // 不打印整个异常对象，避免带出 SQL 参数
-    console.error("createUserAction failed", {
-      code: prismaCode(error),
-    });
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError("createUserAction", error);
 
     return {
       success: false,
-      message: "创建用户失败，请稍后重试",
+      message: `创建用户失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -176,12 +175,6 @@ export async function updateUserAction(
 
     const code = prismaCode(error);
 
-    // 只记录必要上下文和错误码，不打印整个异常对象
-    console.error("updateUserAction failed", {
-      userId,
-      code,
-    });
-
     // 并发事务冲突
     if (code === "P2034") {
       return {
@@ -198,9 +191,16 @@ export async function updateUserAction(
       };
     }
 
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "updateUserAction",
+      error,
+      { userId },
+    );
+
     return {
       success: false,
-      message: "修改用户失败，请稍后重试",
+      message: `修改用户失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -272,11 +272,6 @@ export async function resetUserPasswordAction(
 
     const code = prismaCode(error);
 
-    console.error("resetUserPasswordAction failed", {
-      userId,
-      code,
-    });
-
     if (code === "P2025") {
       return {
         success: false,
@@ -284,9 +279,16 @@ export async function resetUserPasswordAction(
       };
     }
 
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "resetUserPasswordAction",
+      error,
+      { userId },
+    );
+
     return {
       success: false,
-      message: "重置密码失败，请稍后重试",
+      message: `重置密码失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -349,11 +351,6 @@ export async function deleteUserAction(
 
     const code = prismaCode(error);
 
-    console.error("deleteUserAction failed", {
-      userId,
-      code,
-    });
-
     // 并发事务冲突
     if (code === "P2034") {
       return {
@@ -379,9 +376,16 @@ export async function deleteUserAction(
       };
     }
 
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "deleteUserAction",
+      error,
+      { userId },
+    );
+
     return {
       success: false,
-      message: "删除用户失败，请稍后重试",
+      message: `删除用户失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
@@ -457,12 +461,6 @@ export async function changeUserStatusAction(
 
     const code = prismaCode(error);
 
-    console.error("changeUserStatusAction failed", {
-      userId,
-      status: parsed.data.status,
-      code,
-    });
-
     // 并发事务冲突
     if (code === "P2034") {
       return {
@@ -479,9 +477,19 @@ export async function changeUserStatusAction(
       };
     }
 
+    // 到这里仍无法识别，说明是未知异常
+    const errorId = logError(
+      "changeUserStatusAction",
+      error,
+      {
+        userId,
+        status: parsed.data.status,
+      },
+    );
+
     return {
       success: false,
-      message: "修改账号状态失败，请稍后重试",
+      message: `修改账号状态失败，请稍后重试（错误编号：${errorId}）`,
     };
   }
 }
