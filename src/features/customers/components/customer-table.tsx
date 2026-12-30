@@ -24,6 +24,7 @@ import { CustomerFollowUpPanel } from "./customer-follow-up-panel";
 import { useTableUrlState } from "@/components/data-table/use-table-url-state";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CustomerStagePanel } from "./customer-stage-panel";
+import { AttachmentManager } from "@/features/files/components/attachment-manager";
 type CustomerTableProps = {
   rows: CustomerListRow[];
   total: number;
@@ -176,6 +177,14 @@ export function CustomerTable({
             onSaved={() => {
               setFollowVersion((v) => v + 1);
             }}
+          />
+          <AttachmentManager
+            key={`attachments-${viewRow.id}`}
+            resourceType="customer"
+            resourceId={viewRow.id}
+            open={view.open}
+            canUpload={canUpdate}
+            canDelete={canUpdate}
           />
         </DetailDrawer>
       )}
