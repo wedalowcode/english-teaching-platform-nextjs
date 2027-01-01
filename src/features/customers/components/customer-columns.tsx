@@ -21,38 +21,7 @@ import { getCustomerSourceLabel, getCustomerStageLabel } from "../constants";
 
 import type { CustomerListRow } from "../types";
 
-// 可排序的表头
-function SortableHeader({
-  column,
-  title,
-}: {
-  column: {
-    getIsSorted: () => false | "asc" | "desc";
-    getToggleSortingHandler: () => ((event: unknown) => void) | undefined;
-  };
-  title: string;
-}) {
-  const sorted = column.getIsSorted();
-
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="-ml-3"
-      onClick={column.getToggleSortingHandler()}
-    >
-      {title}
-
-      {sorted === "asc" ? (
-        <ArrowUp className="ml-2 size-4" />
-      ) : sorted === "desc" ? (
-        <ArrowDown className="ml-2 size-4" />
-      ) : (
-        <ArrowUpDown className="ml-2 size-4 opacity-50" />
-      )}
-    </Button>
-  );
-}
+import { SortableHeader } from "@/components/data-table/sortable-header";
 
 type CustomerColumnOptions = {
   onView: (customer: CustomerListRow) => void;

@@ -71,9 +71,10 @@ export const adminMenus: MenuGroup[] = [
         icon: GraduationCap,
       },
       {
-        title: "教师管理",
-        href: "/admin/teachers",
+        title: "教练管理",
+        href: "/admin/coaches",
         icon: BookOpen,
+        permission: "coach:read",
       },
     ],
   },

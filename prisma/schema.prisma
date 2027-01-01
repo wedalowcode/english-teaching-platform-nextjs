@@ -40,7 +40,7 @@ model User {
   customerFollowUps CustomerFollowUp[] @relation("FollowUpCreator")
   customerStageLogs CustomerStageLog[] @relation("CustomerStageLogCreator")
   attachments       Attachment[]       @relation("AttachmentUploader")
-
+  coach Coach?
   @@unique([email])
   @@map("user")
 }
@@ -353,4 +353,37 @@ model Attachment {
   // 根据业务对象查询附件
   @@index([resourceType, resourceId, createdAt])
   @@map("attachments")
+}
+
+model Coach {
+  // 教练编号
+  id BigInt @id @default(autoincrement())
+
+  // 关联的系统用户 ID
+  userId String @unique @map("user_id")
+
+  // 教练姓名
+  name String @db.VarChar(50)
+
+  // 联系电话
+  phone String @unique @db.VarChar(20)
+
+  // 所在学校
+  school String? @db.VarChar(100)
+
+  // 教练业务状态：active / disabled
+  status String @default("active") @db.VarChar(20)
+
+  // 创建时间
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // 更新时间
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // 关联系统用户，删除用户前必须先处理教练档案
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([name])
+  @@index([status, createdAt])
+  @@map("coaches")
 }

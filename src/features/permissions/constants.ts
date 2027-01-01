@@ -92,6 +92,15 @@ export const PERMISSION_GROUPS = [
       },
     ],
   },
+  {
+    label: "教练管理",
+    permissions: [
+      {
+        code: "coach:read",
+        label: "查看教练",
+      },
+    ],
+  },
 ] as const;
 
 // 从权限清单推导权限编码类型
