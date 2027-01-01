@@ -2,29 +2,30 @@
 
 import { useMemo } from "react";
 
+import { Pencil, Plus } from "lucide-react";
+
 import { DataTable } from "@/components/data-table/data-table";
 import { DataTablePagination } from "@/components/data-table/data-table-pagination";
 import { DataTableSearch } from "@/components/data-table/data-table-search";
 import { useServerTable } from "@/components/data-table/use-server-table";
 import { useTableUrlState } from "@/components/data-table/use-table-url-state";
 
+import { COACH_STATUS_LABELS } from "../constants";
+
 import type { CoachListParams } from "../schema";
 
 import type { CoachListRow } from "../types";
 
-import { createCoachColumns } from "./coach-columns";
-
-import { COACH_STATUS_LABELS } from "../constants";
-
-import { Plus } from "lucide-react";
-
 import { CoachFormDialog } from "./coach-form-dialog";
+
+import { createCoachColumns } from "./coach-columns";
 
 type CoachTableProps = {
   rows: CoachListRow[];
   total: number;
   params: CoachListParams;
   canCreate: boolean;
+  canUpdate: boolean;
 };
 
 export function CoachTable({
@@ -32,9 +33,11 @@ export function CoachTable({
   total,
   params,
   canCreate,
+  canUpdate,
 }: CoachTableProps) {
   // URL 查询参数更新
   const updateUrl = useTableUrlState();
+
   // 创建列定义
   const columns = useMemo(() => createCoachColumns(), []);
 
@@ -85,7 +88,26 @@ export function CoachTable({
             label: "新增教练",
             icon: Plus,
             hidden: !canCreate,
-            dialog: (props) => <CoachFormDialog {...props} />,
+            dialog: (props) => (
+              <CoachFormDialog
+                open={props.open}
+                onOpenChange={props.onOpenChange}
+              />
+            ),
+          },
+        ]}
+        rowActions={[
+          {
+            label: "修改",
+            icon: Pencil,
+            hidden: !canUpdate,
+            dialog: (props) => (
+              <CoachFormDialog
+                coach={props.row}
+                open={props.open}
+                onOpenChange={props.onOpenChange}
+              />
+            ),
           },
         ]}
       />

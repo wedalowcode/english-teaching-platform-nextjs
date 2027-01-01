@@ -103,6 +103,10 @@ export const PERMISSION_GROUPS = [
         code: "coach:create",
         label: "新增教练",
       },
+      {
+        code: "coach:update",
+        label: "修改教练",
+      },
     ],
   },
 ] as const;

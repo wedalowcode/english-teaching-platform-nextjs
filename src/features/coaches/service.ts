@@ -29,11 +29,16 @@ import {
 
 import type {
   CreateCoachValues,
+  UpdateCoachValues,
 } from "./schema";
 
 import {
   CoachAlreadyExistsError,
+  CoachNotFoundError,
+  CoachPhoneAlreadyExistsError,
 } from "./errors";
+
+
 // 排序字段映射
 function getOrderBy(
   sort: CoachListParams["sort"],
@@ -248,6 +253,96 @@ export async function createCoach(
     // 邮箱、手机号或其他唯一字段冲突
     if (prismaCode(error) === "P2002") {
       throw new CoachAlreadyExistsError();
+    }
+
+    throw error;
+  }
+}
+
+// 修改教练资料
+export async function updateCoach(
+  coachId: string,
+  values: UpdateCoachValues,
+  actor: AuditActor,
+) {
+  // 必须拥有修改教练权限
+  await assertPermission("coach:update");
+
+  try {
+    // 教练资料修改和审计日志放在同一个事务中
+    await prisma.$transaction(
+      async (tx) => {
+        // 查询原有教练资料
+        const before = await tx.coach.findUnique({
+          where: {
+            id: BigInt(coachId),
+          },
+          select: {
+            id: true,
+            name: true,
+            phone: true,
+            school: true,
+          },
+        });
+
+        // 教练不存在
+        if (!before) {
+          throw new CoachNotFoundError();
+        }
+
+        // 组织修改后的数据
+        const after = {
+          name: values.name,
+          phone: values.phone,
+          school: values.school || null,
+        };
+
+        // 找出实际发生变化的字段
+        const changed = (
+          ["name", "phone", "school"] as const
+        ).filter(
+          (key) => before[key] !== after[key],
+        );
+
+        // 没有任何变化，不需要更新和记录审计
+        if (changed.length === 0) {
+          return;
+        }
+
+        // 更新教练档案
+        await tx.coach.update({
+          where: {
+            id: before.id,
+          },
+          data: after,
+        });
+
+        // 记录审计日志
+        await writeAuditLog(tx, actor, {
+          action: "coach.update",
+          targetType: "coach",
+          targetId: before.id.toString(),
+          targetLabel: after.name,
+          details: {
+            changed,
+            before: {
+              name: before.name,
+              phone: before.phone,
+              school: before.school,
+            },
+            after,
+          },
+        });
+      },
+      {
+        isolationLevel:
+          Prisma.TransactionIsolationLevel.Serializable,
+      },
+    );
+  } catch (error) {
+    // 教练手机号唯一约束冲突
+    if (prismaCode(error) === "P2002") {
+      throw new CoachPhoneAlreadyExistsError();
     }
 
     throw error;

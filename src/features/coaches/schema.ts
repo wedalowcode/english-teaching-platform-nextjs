@@ -91,3 +91,26 @@ export const createCoachSchema = z.object({
 export type CreateCoachValues = z.infer<
   typeof createCoachSchema
 >;
+
+// 修改教练资料校验
+export const updateCoachSchema = z.object({
+  // 教练业务姓名
+  name: nameSchema,
+
+  // 教练联系电话
+  phone: phoneSchema.refine(
+    (value) => value.length > 0,
+    "请输入教练手机号",
+  ),
+
+  // 所在学校
+  school: z
+    .string()
+    .trim()
+    .max(100, "学校名称不能超过100个字符"),
+});
+
+// 推导修改教练表单类型
+export type UpdateCoachValues = z.infer<
+  typeof updateCoachSchema
+>;
