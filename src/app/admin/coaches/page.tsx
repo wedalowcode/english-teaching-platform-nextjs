@@ -8,10 +8,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-import {
-  can,
-  requirePermission,
-} from "@/features/permissions/access";
+import { requirePermission } from "@/features/permissions/access";
 
 import { loadListPage } from "@/lib/list-page";
 
@@ -36,11 +33,6 @@ export default async function CoachesPage({
 }: CoachesPageProps) {
   // 检查教练查看权限
   await requirePermission("coach:read");
-  // 检查教练新增权限
-  const canCreate = await can("coach:create");
-
-  // 检查教练修改权限
-  const canUpdate = await can("coach:update");
 
   // 校验查询参数并查询教练列表
   const { params, rows, total } = await loadListPage({
@@ -66,8 +58,6 @@ export default async function CoachesPage({
             rows={rows}
             total={total}
             params={params}
-            canCreate={canCreate}
-            canUpdate={canUpdate}
           />
         </CardContent>
       </Card>

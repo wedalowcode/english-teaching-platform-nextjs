@@ -10,6 +10,8 @@ import { DataTableSearch } from "@/components/data-table/data-table-search";
 import { useServerTable } from "@/components/data-table/use-server-table";
 import { useTableUrlState } from "@/components/data-table/use-table-url-state";
 
+import { useCan } from "@/features/permissions/provider";
+
 import { COACH_STATUS_LABELS } from "../constants";
 
 import type { CoachListParams } from "../schema";
@@ -24,19 +26,18 @@ type CoachTableProps = {
   rows: CoachListRow[];
   total: number;
   params: CoachListParams;
-  canCreate: boolean;
-  canUpdate: boolean;
 };
 
 export function CoachTable({
   rows,
   total,
   params,
-  canCreate,
-  canUpdate,
 }: CoachTableProps) {
   // URL 查询参数更新
   const updateUrl = useTableUrlState();
+
+  // 当前用户的权限判断方法
+  const can = useCan();
 
   // 创建列定义
   const columns = useMemo(() => createCoachColumns(), []);
@@ -87,7 +88,7 @@ export function CoachTable({
           {
             label: "新增教练",
             icon: Plus,
-            hidden: !canCreate,
+            hidden: !can("coach:create"),
             dialog: (props) => (
               <CoachFormDialog
                 open={props.open}
@@ -100,7 +101,7 @@ export function CoachTable({
           {
             label: "修改",
             icon: Pencil,
-            hidden: !canUpdate,
+            hidden: !can("coach:update"),
             dialog: (props) => (
               <CoachFormDialog
                 coach={props.row}
