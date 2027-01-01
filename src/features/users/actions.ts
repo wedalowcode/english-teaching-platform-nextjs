@@ -34,13 +34,11 @@ import {
   changeUserStatusSchema,
 } from "./schema";
 
-import type { UpdateUserValues,ResetUserPasswordValues  } from "./schema";
+import type { UpdateUserValues, ResetUserPasswordValues } from "./schema";
 import type { ActionResult } from "@/components/form/types";
 
 // 管理员创建用户
-export async function createUserAction(
-  input: unknown
-): Promise<ActionResult> {
+export async function createUserAction(input: unknown): Promise<ActionResult> {
   // 身份验证放在 try 外面
   // 避免 redirect 被普通 catch 捕获
   const currentUser = await requireUser();
@@ -104,7 +102,7 @@ export async function createUserAction(
 // 管理员修改用户资料
 export async function updateUserAction(
   userId: string,
-  input: UpdateUserValues
+  input: UpdateUserValues,
 ): Promise<ActionResult> {
   // 身份验证放在 try 外面，避免 redirect 被普通 catch 捕获
   const currentUser = await requireUser();
@@ -147,10 +145,7 @@ export async function updateUserAction(
         businessErrorRule(ProtectedUserScopeError),
         businessErrorRule(LastSuperAdminMemberError),
         prismaCodeRule("P2034", "操作冲突，请稍后重试"),
-        prismaCodeRule(
-          "P2025",
-          "用户不存在或已被删除，请刷新列表",
-        ),
+        prismaCodeRule("P2025", "用户不存在或已被删除，请刷新列表"),
       ],
     });
   }
@@ -159,7 +154,7 @@ export async function updateUserAction(
 // 管理员重置用户密码
 export async function resetUserPasswordAction(
   userId: string,
-  input: ResetUserPasswordValues
+  input: ResetUserPasswordValues,
 ): Promise<ActionResult> {
   const currentUser = await requireUser();
 
@@ -186,11 +181,7 @@ export async function resetUserPasswordAction(
 
     // confirmPassword 只用于前端和服务端确认，
     // 真正传给 Service 的只有 password
-    await resetUserPassword(
-      userId,
-      parsed.data.password,
-      actor
-    );
+    await resetUserPassword(userId, parsed.data.password, actor);
 
     return {
       success: true,
@@ -208,19 +199,14 @@ export async function resetUserPasswordAction(
           success: false,
           message: "该用户没有密码账号，无法重置密码",
         })),
-        prismaCodeRule(
-          "P2025",
-          "用户不存在或已被删除，请刷新列表",
-        ),
+        prismaCodeRule("P2025", "用户不存在或已被删除，请刷新列表"),
       ],
     });
   }
 }
 
 // 管理员删除用户
-export async function deleteUserAction(
-  userId: string
-): Promise<ActionResult> {
+export async function deleteUserAction(userId: string): Promise<ActionResult> {
   const currentUser = await requireUser();
 
   // 必须有删除用户权限
@@ -257,14 +243,11 @@ export async function deleteUserAction(
         businessErrorRule(ProtectedUserScopeError),
         businessErrorRule(LastSuperAdminMemberError),
         prismaCodeRule("P2034", "操作冲突，请稍后重试"),
-        prismaCodeRule(
-          "P2025",
-          "用户不存在或已被删除，请刷新列表",
-        ),
+        prismaCodeRule("P2025", "用户不存在或已被删除，请刷新列表"),
         // 外键约束失败，说明该用户已经产生业务数据
         prismaCodeRule(
           "P2003",
-          "该用户已有关联业务数据，无法删除，请改为禁用",
+          "该用户关联教练档案或历史业务记录，无法删除，请改为禁用",
         ),
       ],
     });
@@ -274,7 +257,7 @@ export async function deleteUserAction(
 // 管理员启用或禁用用户
 export async function changeUserStatusAction(
   userId: string,
-  input: unknown
+  input: unknown,
 ): Promise<ActionResult> {
   // 必须先验证当前用户是否登录
   const currentUser = await requireUser();
@@ -302,18 +285,11 @@ export async function changeUserStatusAction(
     // 获取操作人信息，用于审计
     const actor = await getAuditActor(currentUser);
 
-    await changeUserStatus(
-      userId,
-      parsed.data.status,
-      actor
-    );
+    await changeUserStatus(userId, parsed.data.status, actor);
 
     return {
       success: true,
-      message:
-        parsed.data.status === "active"
-          ? "用户已启用"
-          : "用户已禁用",
+      message: parsed.data.status === "active" ? "用户已启用" : "用户已禁用",
     };
   } catch (error) {
     return toActionFailure("changeUserStatusAction", error, {
@@ -327,10 +303,7 @@ export async function changeUserStatusAction(
         businessErrorRule(ProtectedUserScopeError),
         businessErrorRule(LastSuperAdminMemberError),
         prismaCodeRule("P2034", "操作冲突，请稍后重试"),
-        prismaCodeRule(
-          "P2025",
-          "用户不存在或已被删除，请刷新列表",
-        ),
+        prismaCodeRule("P2025", "用户不存在或已被删除，请刷新列表"),
       ],
     });
   }

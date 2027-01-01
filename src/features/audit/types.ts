@@ -18,7 +18,8 @@ export type AuditAction =
   | "customer.follow_up.create"
   | "customer.stage.change"
   | "attachment.upload"
-  | "attachment.delete";
+  | "attachment.delete"
+  | "coach.create";
 
 export type AuditOutcome =
   | "success"

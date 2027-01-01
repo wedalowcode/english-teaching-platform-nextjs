@@ -14,29 +14,29 @@ import type { CoachListRow } from "../types";
 
 import { createCoachColumns } from "./coach-columns";
 
-import {
-  COACH_STATUS_LABELS,
-} from "../constants";
+import { COACH_STATUS_LABELS } from "../constants";
+
+import { Plus } from "lucide-react";
+
+import { CoachFormDialog } from "./coach-form-dialog";
 
 type CoachTableProps = {
   rows: CoachListRow[];
   total: number;
   params: CoachListParams;
+  canCreate: boolean;
 };
 
 export function CoachTable({
   rows,
   total,
   params,
+  canCreate,
 }: CoachTableProps) {
   // URL 查询参数更新
   const updateUrl = useTableUrlState();
-
   // 创建列定义
-  const columns = useMemo(
-    () => createCoachColumns(),
-    [],
-  );
+  const columns = useMemo(() => createCoachColumns(), []);
 
   // 服务端分页、排序与查询参数同步
   const table = useServerTable({
@@ -69,28 +69,27 @@ export function CoachTable({
         >
           <option value="">全部状态</option>
 
-          {Object.entries(COACH_STATUS_LABELS).map(
-            ([value, label]) => (
-              <option
-                key={value}
-                value={value}
-              >
-                {label}
-              </option>
-            ),
-          )}
+          {Object.entries(COACH_STATUS_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
         </select>
       </DataTableSearch>
 
       <DataTable
         table={table}
         emptyMessage="暂无符合条件的教练"
+        toolbarActions={[
+          {
+            label: "新增教练",
+            icon: Plus,
+            hidden: !canCreate,
+            dialog: (props) => <CoachFormDialog {...props} />,
+          },
+        ]}
       />
-
-      <DataTablePagination
-        table={table}
-        totalRecords={total}
-      />
+      <DataTablePagination table={table} totalRecords={total} />
     </div>
   );
 }

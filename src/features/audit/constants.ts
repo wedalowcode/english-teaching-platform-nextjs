@@ -25,6 +25,7 @@ export const AUDIT_ACTION_VALUES = [
   "customer.stage.change",
   "attachment.upload",
   "attachment.delete",
+  "coach.create",
 ] as const satisfies readonly AuditAction[];
 
 // 操作类型显示名称
@@ -52,6 +53,7 @@ export const AUDIT_ACTION_LABELS: Record<
   "customer.stage.change": "客户阶段变更",
   "attachment.upload": "上传附件",
   "attachment.delete": "删除附件",
+  "coach.create": "创建教练",
 };
 
 // 操作结果显示名称

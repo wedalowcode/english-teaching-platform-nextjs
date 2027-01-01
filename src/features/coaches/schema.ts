@@ -5,6 +5,16 @@ import {
   COACH_SORT_FIELDS,
   
 } from "./constants";
+
+import {
+  nameSchema,
+  phoneSchema,
+} from "@/features/users/schema";
+
+import {
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MAX_LENGTH,
+} from "@/features/auth/constants";
 // 教练列表查询参数
 export const coachListParamsSchema = z.object({
   // 当前页码
@@ -38,4 +48,46 @@ export const coachListParamsSchema = z.object({
 // 推导查询参数类型
 export type CoachListParams = z.infer<
   typeof coachListParamsSchema
+>;
+
+// 新增教练表单校验
+export const createCoachSchema = z.object({
+  // 教练业务姓名
+  name: nameSchema,
+
+  // 教练联系电话
+  phone: phoneSchema.refine(
+    (value) => value.length > 0,
+    "请输入教练手机号",
+  ),
+
+  // 登录邮箱
+  email: z
+    .string()
+    .trim()
+    .pipe(z.email("请输入正确的邮箱地址"))
+    .transform((value) => value.toLowerCase()),
+
+  // 初始登录密码
+  password: z
+    .string()
+    .min(
+      PASSWORD_MIN_LENGTH,
+      `密码至少需要${PASSWORD_MIN_LENGTH}位`,
+    )
+    .max(
+      PASSWORD_MAX_LENGTH,
+      `密码不能超过${PASSWORD_MAX_LENGTH}位`,
+    ),
+
+  // 所在学校
+  school: z
+    .string()
+    .trim()
+    .max(100, "学校名称不能超过100个字符"),
+});
+
+// 推导新增教练表单类型
+export type CreateCoachValues = z.infer<
+  typeof createCoachSchema
 >;
