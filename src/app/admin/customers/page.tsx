@@ -18,7 +18,7 @@ import { customerListParamsSchema } from "@/features/customers/schema";
 
 import { listCustomers } from "@/features/customers/service";
 
-import { can, requirePermission } from "@/features/permissions/access";
+import { requirePermission } from "@/features/permissions/access";
 
 type CustomersPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -35,13 +35,6 @@ export default async function CustomersPage({
 
   // 获取当前登录用户
   const currentUser = await requireUser();
-
-  // 判断是否有新增客户权限
-  const canCreate = await can("customer:create");
-
-  const canUpdate = await can("customer:update");
-  const canDelete = await can("customer:delete");
-  const canFollow = await can("customer:follow");
 
   // 校验查询参数并查询客户列表
   const { params, rows, total } = await loadListPage({
@@ -72,10 +65,6 @@ export default async function CustomersPage({
               name: currentUser.name,
               phone: null,
             }}
-            canCreate={canCreate}
-            canUpdate={canUpdate}
-            canDelete={canDelete}
-            canFollow={canFollow}
           />
         </CardContent>
       </Card>

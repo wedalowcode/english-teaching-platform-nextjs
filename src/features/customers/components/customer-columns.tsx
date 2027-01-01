@@ -2,18 +2,7 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  Eye,
-  MessageSquare,
-  Pencil,
-  Trash2,
-} from "lucide-react";
-
-import { createActionsColumn } from "@/components/data-table/actions-column";
-import { Button } from "@/components/ui/button";
+import { SortableHeader } from "@/components/data-table/sortable-header";
 
 import { formatDateTimeMinute } from "@/lib/format-date";
 
@@ -21,28 +10,8 @@ import { getCustomerSourceLabel, getCustomerStageLabel } from "../constants";
 
 import type { CustomerListRow } from "../types";
 
-import { SortableHeader } from "@/components/data-table/sortable-header";
-
-type CustomerColumnOptions = {
-  onView: (customer: CustomerListRow) => void;
-  onFollowUp: (customer: CustomerListRow) => void;
-  onEdit: (customer: CustomerListRow) => void;
-  onDelete: (customer: CustomerListRow) => void;
-  canDelete: boolean;
-  canUpdate: boolean;
-  canFollow: boolean;
-};
-
 // 创建客户列表列定义
-export function createCustomerColumns({
-  onView,
-  onFollowUp,
-  onEdit,
-  onDelete,
-  canUpdate,
-  canDelete,
-  canFollow,
-}: CustomerColumnOptions): // eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function createCustomerColumns(): // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ColumnDef<any, CustomerListRow>[] {
   return [
     {
@@ -113,33 +82,5 @@ ColumnDef<any, CustomerListRow>[] {
         </span>
       ),
     },
-    createActionsColumn<CustomerListRow>([
-      {
-        label: "查看",
-        icon: Eye,
-        onClick: onView,
-        hidden: canFollow,
-      },
-      {
-        label: "跟进",
-        icon: MessageSquare,
-        onClick: onFollowUp,
-        hidden: !canFollow,
-      },
-      {
-        label: "修改",
-        icon: Pencil,
-        onClick: onEdit,
-        hidden: !canUpdate,
-      },
-      {
-        label: "删除",
-        icon: Trash2,
-        onClick: onDelete,
-        hidden: !canDelete,
-        more: true,
-        destructive: true,
-      },
-    ]),
   ];
 }
