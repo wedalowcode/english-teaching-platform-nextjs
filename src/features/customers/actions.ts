@@ -29,6 +29,7 @@ import {
   searchCustomerOwners,
   updateCustomer,
   listCustomerStageLogs,
+  createTrialApplication,
 } from "./service";
 
 import {
@@ -38,6 +39,8 @@ import {
   CustomerHasFollowUpsError,
   CustomerHasStageLogsError,
   CustomerStageTransitionError,
+  CustomerLostError,
+  TrialApplicationPendingError,
 } from "./errors";
 
 import {
@@ -46,6 +49,7 @@ import {
   createCustomerSchema,
   customerOwnerSearchSchema,
   updateCustomerSchema,
+  createTrialApplicationSchema,
 } from "./schema";
 
 import type {
@@ -196,11 +200,7 @@ export async function updateCustomerAction(
   try {
     const actor = await getAuditActor(currentUser);
 
-    await updateCustomer(
-      customerId,
-      parsed.data,
-      actor,
-    );
+    await updateCustomer(customerId, parsed.data, actor);
 
     revalidatePath("/admin/customers");
 
@@ -309,10 +309,7 @@ export async function listCustomerFollowUpsAction(
     return toActionFailure("listCustomerFollowUpsAction", error, {
       fallbackMessage: "获取跟进记录失败，请稍后重试",
       context: { customerId },
-      rules: [
-        permissionDeniedRule,
-        businessErrorRule(CustomerNotFoundError),
-      ],
+      rules: [permissionDeniedRule, businessErrorRule(CustomerNotFoundError)],
     });
   }
 }
@@ -350,11 +347,7 @@ export async function createCustomerFollowUpAction(
   try {
     const actor = await getAuditActor(currentUser);
 
-    await createCustomerFollowUp(
-      customerId,
-      parsed.data,
-      actor,
-    );
+    await createCustomerFollowUp(customerId, parsed.data, actor);
 
     revalidatePath("/admin/customers");
 
@@ -425,9 +418,7 @@ export async function changeCustomerStageAction(
 }
 
 // 查询客户阶段与阶段变更历史
-export async function listCustomerStageLogsAction(
-  customerId: string,
-): Promise<
+export async function listCustomerStageLogsAction(customerId: string): Promise<
   ActionResult<{
     stage: CustomerStage;
     rows: CustomerStageLogRow[];
@@ -460,10 +451,85 @@ export async function listCustomerStageLogsAction(
     return toActionFailure("listCustomerStageLogsAction", error, {
       fallbackMessage: "获取阶段历史失败，请稍后重试",
       context: { customerId },
-      rules: [
-        permissionDeniedRule,
-        businessErrorRule(CustomerNotFoundError),
-      ],
+      rules: [permissionDeniedRule, businessErrorRule(CustomerNotFoundError)],
     });
+  }
+}
+
+// 提交试听申请
+export async function createTrialApplicationAction(
+  customerId: string,
+  input: unknown,
+): Promise<ActionResult> {
+  // 验证登录状态
+  const currentUser = await requireUser();
+
+  // 检查提交试听申请权限
+  if (!(await can("customer:apply_trial"))) {
+    return {
+      success: false,
+      message: "无权提交试听申请",
+    };
+  }
+
+  // 校验客户 ID
+  if (!/^\d+$/.test(customerId)) {
+    return {
+      success: false,
+      message: "客户编号不正确",
+    };
+  }
+
+  // 校验表单数据
+  const parsed = createTrialApplicationSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: "提交的数据不正确",
+      fieldErrors: getFieldErrors(parsed.error),
+    };
+  }
+
+  try {
+    // 获取审计操作人
+    const actor = await getAuditActor(currentUser);
+
+    // 调用 Service 创建申请
+    await createTrialApplication(
+      customerId,
+      parsed.data,
+      actor,
+    );
+
+    // 刷新客户列表
+    revalidatePath("/admin/customers");
+
+    return {
+      success: true,
+      message: "试听申请提交成功",
+    };
+  } catch (error) {
+    return toActionFailure(
+      "createTrialApplicationAction",
+      error,
+      {
+        fallbackMessage: "提交试听申请失败，请稍后重试",
+        context: {
+          customerId,
+        },
+        rules: [
+          permissionDeniedRule,
+          businessErrorRule(CustomerNotFoundError),
+          businessErrorRule(CustomerLostError),
+          businessErrorRule(TrialApplicationPendingError),
+          prismaCodeRule("P2034", "操作冲突，请稍后重试"),
+          prismaCodeRule(
+            "P2025",
+            "客户不存在或已被删除，请刷新列表",
+          ),
+        ],
+      },
+    );
   }
 }

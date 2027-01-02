@@ -25,6 +25,7 @@ import type {
   CustomerOwnerSearchParams,
   CustomerListParams,
   UpdateCustomerValues,
+  CreateTrialApplicationValues,
 } from "./schema";
 
 import type {
@@ -38,9 +39,12 @@ import {
   CustomerOwnerScopeError,
   CustomerOwnerUnavailableError,
   CustomerNotFoundError,
+  CustomerLostError,
   CustomerHasFollowUpsError,
   CustomerHasStageLogsError,
   CustomerStageTransitionError,
+  CustomerHasTrialApplicationsError,
+  TrialApplicationPendingError,
 } from "./errors";
 
 import {
@@ -560,7 +564,16 @@ export async function deleteCustomer(customerId: string, actor: AuditActor) {
       if (attachmentCount > 0) {
         throw new CustomerHasAttachmentsError();
       }
+      // 检查试听申请
+      const applicationCount = await tx.trialApplication.count({
+        where: {
+          customerId: customer.id,
+        },
+      });
 
+      if (applicationCount > 0) {
+        throw new CustomerHasTrialApplicationsError();
+      }
       // 删除客户
       await tx.customer.delete({
         where: {
@@ -905,4 +918,94 @@ export async function listCustomerStageLogs(customerId: string) {
       createdAt: row.createdAt,
     })) satisfies CustomerStageLogRow[],
   };
+}
+
+// 创建试听申请
+export async function createTrialApplication(
+  customerId: string,
+  values: CreateTrialApplicationValues,
+  actor: AuditActor,
+) {
+  // 必须拥有提交试听申请权限
+  await assertPermission("customer:apply_trial");
+
+  // 获取当前用户的数据范围条件
+  const scopeWhere = await getCustomerScopeWhere();
+
+  // 申请记录和审计日志放在同一个事务中
+  return prisma.$transaction(
+    async (tx) => {
+      // 查询客户，同时检查当前用户的数据范围
+      const customer = await tx.customer.findFirst({
+        where: {
+          id: BigInt(customerId),
+          ...scopeWhere,
+        },
+        select: {
+          id: true,
+          name: true,
+          stage: true,
+        },
+      });
+
+      if (!customer) {
+        throw new CustomerNotFoundError();
+      }
+
+      // 已流失客户需要先重新激活
+      if (customer.stage === "lost") {
+        throw new CustomerLostError();
+      }
+
+      // 检查是否已经存在相同学生的待处理申请
+      const pending = await tx.trialApplication.findFirst({
+        where: {
+          customerId: customer.id,
+          studentName: values.studentName,
+          status: "pending",
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (pending) {
+        throw new TrialApplicationPendingError();
+      }
+
+      // 创建试听申请
+      const application = await tx.trialApplication.create({
+        data: {
+          customerId: customer.id,
+          studentName: values.studentName,
+          studentGrade: values.studentGrade,
+          preferredTime: values.preferredTime,
+          remark: values.remark || null,
+          status: "pending",
+          createdById: actor.id,
+        },
+      });
+
+      // 写入审计日志
+      await writeAuditLog(tx, actor, {
+        action: "customer.apply_trial",
+        targetType: "trial_application",
+        targetId: application.id.toString(),
+        targetLabel: `${customer.name} - ${application.studentName}`,
+        details: {
+          customerId: customer.id.toString(),
+          customerName: customer.name,
+          studentName: application.studentName,
+          studentGrade: application.studentGrade,
+          preferredTime: application.preferredTime,
+          status: application.status,
+        },
+      });
+
+      return application;
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    },
+  );
 }

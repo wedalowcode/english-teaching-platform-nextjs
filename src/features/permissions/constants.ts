@@ -90,6 +90,10 @@ export const PERMISSION_GROUPS = [
         code: "customer:follow",
         label: "新增跟进记录",
       },
+      {
+        code: "customer:apply_trial",
+        label: "提交试听申请",
+      },
     ],
   },
   {

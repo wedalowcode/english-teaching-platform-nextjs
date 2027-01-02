@@ -142,3 +142,38 @@ export const changeCustomerStageSchema = z
 export type ChangeCustomerStageValues = z.infer<
   typeof changeCustomerStageSchema
 >;
+
+// 提交试听申请校验
+export const createTrialApplicationSchema = z.object({
+  // 学生姓名
+  studentName: z
+    .string()
+    .trim()
+    .min(1, "请输入学生姓名")
+    .max(50, "学生姓名不能超过50个字符"),
+
+  // 学生年级
+  studentGrade: z
+    .string()
+    .trim()
+    .min(1, "请输入学生年级")
+    .max(50, "学生年级不能超过50个字符"),
+
+  // 期望试听时间
+  preferredTime: z
+    .string()
+    .trim()
+    .min(1, "请填写期望试听时间")
+    .max(200, "期望试听时间不能超过200个字符"),
+
+  // 其他要求
+  remark: z
+    .string()
+    .trim()
+    .max(5000, "备注不能超过5000个字符"),
+});
+
+// 推导试听申请表单类型
+export type CreateTrialApplicationValues = z.infer<
+  typeof createTrialApplicationSchema
+>;

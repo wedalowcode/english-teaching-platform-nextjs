@@ -40,7 +40,9 @@ model User {
   customerFollowUps CustomerFollowUp[] @relation("FollowUpCreator")
   customerStageLogs CustomerStageLog[] @relation("CustomerStageLogCreator")
   attachments       Attachment[]       @relation("AttachmentUploader")
-  coach Coach?
+  coach             Coach?
+  trialApplications TrialApplication[] @relation("TrialApplicationCreator")
+
   @@unique([email])
   @@map("user")
 }
@@ -263,6 +265,9 @@ model Customer {
   // 一个客户可以拥有多条跟进记录
   followUps      CustomerFollowUp[]
 
+  // 一个客户可以提交多条试听申请
+  trialApplications TrialApplication[]
+
   @@index([ownerId, createdAt])
   @@index([ownerId, nextFollowAt])
   @@index([ownerId, stage])
@@ -386,4 +391,45 @@ model Coach {
   @@index([name])
   @@index([status, createdAt])
   @@map("coaches")
+}
+
+// 试听申请
+model TrialApplication {
+  // 申请编号
+  id BigInt @id @default(autoincrement())
+
+  // 关联客户
+  customerId BigInt @map("customer_id")
+
+  // 学生姓名
+  studentName String @map("student_name") @db.VarChar(50)
+
+  // 学生年级
+  studentGrade String @map("student_grade") @db.VarChar(50)
+
+  // 期望试听时间
+  preferredTime String @map("preferred_time") @db.VarChar(200)
+
+  // 试听要求和其他备注
+  remark String? @db.Text
+
+  // 申请状态
+  status String @default("pending") @db.VarChar(20)
+
+  // 申请提交人
+  createdById String @map("created_by_id")
+
+  // 提交时间
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // 客户关系
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  // 申请提交人
+  createdBy User @relation("TrialApplicationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@index([customerId, createdAt])
+  @@index([createdById, createdAt])
+  @@map("trial_applications")
 }

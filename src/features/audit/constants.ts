@@ -27,6 +27,7 @@ export const AUDIT_ACTION_VALUES = [
   "attachment.delete",
   "coach.create",
   "coach.update",
+  "customer.apply_trial",
 ] as const satisfies readonly AuditAction[];
 
 // 操作类型显示名称
@@ -56,6 +57,7 @@ export const AUDIT_ACTION_LABELS: Record<
   "attachment.delete": "删除附件",
   "coach.create": "创建教练",
   "coach.update": "修改教练",
+  "customer.apply_trial": "提交试听申请",
 };
 
 // 操作结果显示名称

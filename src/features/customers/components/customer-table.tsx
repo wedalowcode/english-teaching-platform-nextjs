@@ -8,6 +8,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  CalendarPlus,
 } from "lucide-react";
 
 import { DataTable } from "@/components/data-table/data-table";
@@ -26,7 +27,7 @@ import { CustomerDetailDrawer } from "./customer-detail-drawer";
 import { createCustomerColumns } from "./customer-columns";
 import { CustomerFormDialog } from "./customer-form-dialog";
 import { DeleteCustomerDialog } from "./delete-customer-dialog";
-
+import { TrialApplicationDialog } from "./trial-application-dialog";
 type CustomerTableProps = {
   rows: CustomerListRow[];
   total: number;
@@ -167,6 +168,13 @@ export function CustomerTable({
                 onOpenChange={props.onOpenChange}
               />
             ),
+          },
+          {
+            label: "申请试听",
+            icon: CalendarPlus,
+            hidden: !can("customer:apply_trial"),
+            dialog: ({ row, ...props }) =>
+              row && <TrialApplicationDialog {...props} customer={row} />,
           },
         ]}
       />

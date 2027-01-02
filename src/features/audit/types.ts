@@ -20,7 +20,8 @@ export type AuditAction =
   | "attachment.upload"
   | "attachment.delete"
   | "coach.create"
-  | "coach.update";
+  | "coach.update"
+  | "customer.apply_trial";
 
 
 
