@@ -929,9 +929,6 @@ export async function createTrialApplication(
   // 必须拥有提交试听申请权限
   await assertPermission("customer:apply_trial");
 
-  // 获取当前用户的数据范围条件
-  const scopeWhere = await getCustomerScopeWhere();
-
   // 申请记录和审计日志放在同一个事务中
   return prisma.$transaction(
     async (tx) => {
@@ -939,7 +936,8 @@ export async function createTrialApplication(
       const customer = await tx.customer.findFirst({
         where: {
           id: BigInt(customerId),
-          ...scopeWhere,
+          // 只能为本人负责的客户提交试听申请
+          ownerId: actor.id,
         },
         select: {
           id: true,
@@ -1008,4 +1006,63 @@ export async function createTrialApplication(
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
     },
   );
+}
+
+// 搜索当前用户负责的客户，用于提交试听申请
+export async function searchTrialApplicationCustomers(
+  params: CustomerOwnerSearchParams,
+): Promise<CustomerOwnerOption[]> {
+  // 必须拥有提交试听申请权限
+  await assertPermission("customer:apply_trial");
+
+  // 获取当前登录用户
+  const access = await getAccess();
+
+  // 只查询当前用户负责且未流失的客户
+  const where: Prisma.CustomerWhereInput = {
+    ownerId: access.user.id,
+    stage: {
+      not: "lost",
+    },
+  };
+
+  // 根据客户姓名或手机号搜索
+  if (params.q) {
+    where.OR = [
+      {
+        name: {
+          contains: params.q,
+          mode: "insensitive",
+        },
+      },
+      {
+        phone: {
+          contains: params.q,
+        },
+      },
+    ];
+  }
+
+  const customers = await prisma.customer.findMany({
+    where,
+
+    orderBy: {
+      name: "asc",
+    },
+
+    // 搜索结果最多返回10条
+    take: 10,
+
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+    },
+  });
+
+  return customers.map((customer) => ({
+    id: customer.id.toString(),
+    name: customer.name,
+    phone: customer.phone,
+  }));
 }

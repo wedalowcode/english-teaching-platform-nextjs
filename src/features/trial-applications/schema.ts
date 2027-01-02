@@ -5,7 +5,9 @@ import {
   TRIAL_APPLICATION_SORT_FIELDS,
   TRIAL_APPLICATION_STATUS_VALUES,
 } from "./constants";
-
+import {
+  createTrialApplicationSchema,
+} from "@/features/customers/schema";
 // 试听申请列表查询参数
 export const trialApplicationListParamsSchema = z.object({
   // 当前页码
@@ -39,4 +41,16 @@ export const trialApplicationListParamsSchema = z.object({
 // 推导列表查询参数类型
 export type TrialApplicationListParams = z.infer<
   typeof trialApplicationListParamsSchema
+>;
+
+// 从试听申请列表新增申请的表单校验
+export const createTrialApplicationFromListSchema =
+  createTrialApplicationSchema.extend({
+    // 选择的客户 ID
+    customerId: z.string().min(1, "请选择客户"),
+  });
+
+// 推导表单类型
+export type CreateTrialApplicationFromListValues = z.infer<
+  typeof createTrialApplicationFromListSchema
 >;

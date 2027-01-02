@@ -9,9 +9,7 @@ import { DataTableSearch } from "@/components/data-table/data-table-search";
 import { useServerTable } from "@/components/data-table/use-server-table";
 import { useTableUrlState } from "@/components/data-table/use-table-url-state";
 
-import {
-  TRIAL_APPLICATION_STATUS_LABELS,
-} from "../constants";
+import { TRIAL_APPLICATION_STATUS_LABELS } from "../constants";
 
 import type { TrialApplicationListParams } from "../schema";
 
@@ -19,6 +17,11 @@ import type { TrialApplicationListRow } from "../types";
 
 import { createTrialApplicationColumns } from "./trial-application-columns";
 
+import { Plus } from "lucide-react";
+
+import { useCan } from "@/features/permissions/provider";
+
+import { CreateTrialApplicationDialog } from "./create-trial-application-dialog";
 type TrialApplicationTableProps = {
   rows: TrialApplicationListRow[];
   total: number;
@@ -32,12 +35,9 @@ export function TrialApplicationTable({
 }: TrialApplicationTableProps) {
   // URL 查询参数更新
   const updateUrl = useTableUrlState();
-
+  const can = useCan();
   // 创建列定义
-  const columns = useMemo(
-    () => createTrialApplicationColumns(),
-    [],
-  );
+  const columns = useMemo(() => createTrialApplicationColumns(), []);
 
   // 服务端分页、排序与查询参数同步
   const table = useServerTable({
@@ -70,28 +70,37 @@ export function TrialApplicationTable({
         >
           <option value="">全部状态</option>
 
-          {Object.entries(
-            TRIAL_APPLICATION_STATUS_LABELS,
-          ).map(([value, label]) => (
-            <option
-              key={value}
-              value={value}
-            >
-              {label}
-            </option>
-          ))}
+          {Object.entries(TRIAL_APPLICATION_STATUS_LABELS).map(
+            ([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ),
+          )}
         </select>
       </DataTableSearch>
 
       <DataTable
         table={table}
         emptyMessage="暂无符合条件的试听申请"
-      />
+        toolbarActions={[
+          {
+            label: "新增试听",
+            icon: Plus,
 
-      <DataTablePagination
-        table={table}
-        totalRecords={total}
+            // 只有拥有提交试听申请权限的用户才能看到
+            hidden: !can("customer:apply_trial"),
+
+            dialog: (props) => (
+              <CreateTrialApplicationDialog
+                open={props.open}
+                onOpenChange={props.onOpenChange}
+              />
+            ),
+          },
+        ]}
       />
+      <DataTablePagination table={table} totalRecords={total} />
     </div>
   );
 }

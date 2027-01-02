@@ -1,10 +1,9 @@
 "use client";
 
 import { FormDialog } from "@/components/common/form-dialog";
+import { RemoteSelectField } from "@/components/form/fields/remote-select-field";
 import { SelectField } from "@/components/form/fields/select-field";
 import { TextField } from "@/components/form/fields/text-field";
-
-import { UserSelectField } from "@/features/users/components/user-select-field";
 
 import {
   createCustomerAction,
@@ -61,7 +60,7 @@ export function CustomerFormDialog({
   };
 
   // 编辑时回显原负责人，新增时回显当前登录用户
-  const initialUser: CustomerOwnerOption | null = customer
+  const initialOption: CustomerOwnerOption | null = customer
     ? customer.ownerId && customer.ownerName
       ? {
           id: customer.ownerId,
@@ -110,11 +109,12 @@ export function CustomerFormDialog({
         options={sourceOptions}
       />
 
-      <UserSelectField<CreateCustomerValues>
+      <RemoteSelectField<CreateCustomerValues>
         name="ownerId"
         label="客户负责人"
         required
-        initialUser={initialUser}
+        placeholder="请选择人员"
+        initialOption={initialOption}
         onSearch={(q) =>
           searchCustomerOwnersAction(
             { q },

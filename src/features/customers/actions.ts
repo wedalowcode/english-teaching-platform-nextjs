@@ -30,6 +30,7 @@ import {
   updateCustomer,
   listCustomerStageLogs,
   createTrialApplication,
+  searchTrialApplicationCustomers,
 } from "./service";
 
 import {
@@ -496,40 +497,71 @@ export async function createTrialApplicationAction(
     const actor = await getAuditActor(currentUser);
 
     // 调用 Service 创建申请
-    await createTrialApplication(
-      customerId,
-      parsed.data,
-      actor,
-    );
+    await createTrialApplication(customerId, parsed.data, actor);
 
     // 刷新客户列表
     revalidatePath("/admin/customers");
-
+    // 刷新试听申请列表
+    revalidatePath("/admin/trial-applications");
     return {
       success: true,
       message: "试听申请提交成功",
     };
   } catch (error) {
-    return toActionFailure(
-      "createTrialApplicationAction",
-      error,
-      {
-        fallbackMessage: "提交试听申请失败，请稍后重试",
-        context: {
-          customerId,
-        },
-        rules: [
-          permissionDeniedRule,
-          businessErrorRule(CustomerNotFoundError),
-          businessErrorRule(CustomerLostError),
-          businessErrorRule(TrialApplicationPendingError),
-          prismaCodeRule("P2034", "操作冲突，请稍后重试"),
-          prismaCodeRule(
-            "P2025",
-            "客户不存在或已被删除，请刷新列表",
-          ),
-        ],
+    return toActionFailure("createTrialApplicationAction", error, {
+      fallbackMessage: "提交试听申请失败，请稍后重试",
+      context: {
+        customerId,
       },
-    );
+      rules: [
+        permissionDeniedRule,
+        businessErrorRule(CustomerNotFoundError),
+        businessErrorRule(CustomerLostError),
+        businessErrorRule(TrialApplicationPendingError),
+        prismaCodeRule("P2034", "操作冲突，请稍后重试"),
+        prismaCodeRule("P2025", "客户不存在或已被删除，请刷新列表"),
+      ],
+    });
+  }
+}
+
+// 搜索本人负责的客户，用于提交试听申请
+export async function searchTrialApplicationCustomersAction(
+  input: unknown,
+): Promise<ActionResult<CustomerOwnerOption[]>> {
+  // 验证登录状态
+  await requireUser();
+
+  // 检查提交试听申请权限
+  if (!(await can("customer:apply_trial"))) {
+    return {
+      success: false,
+      message: "无权搜索客户",
+    };
+  }
+
+  // 校验搜索参数
+  const parsed = customerOwnerSearchSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: "搜索条件不正确",
+      fieldErrors: getFieldErrors(parsed.error),
+    };
+  }
+
+  try {
+    const customers = await searchTrialApplicationCustomers(parsed.data);
+
+    return {
+      success: true,
+      data: customers,
+    };
+  } catch (error) {
+    return toActionFailure("searchTrialApplicationCustomersAction", error, {
+      fallbackMessage: "搜索客户失败，请稍后重试",
+      rules: [permissionDeniedRule],
+    });
   }
 }

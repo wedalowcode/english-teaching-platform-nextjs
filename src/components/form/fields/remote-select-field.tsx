@@ -30,45 +30,52 @@ import type { ActionResult } from "@/components/form/types";
 
 import { cn } from "@/lib/utils";
 
-import type { UserOption } from "../types";
+// 远程搜索选择器的候选项
+export type RemoteSelectOption = {
+  id: string;
+  name: string;
+  phone: string | null;
+};
 
-type UserSelectFieldProps<T extends FieldValues> = {
+type RemoteSelectFieldProps<T extends FieldValues> = {
   name: Path<T>;
   label: string;
 
-  // 由业务模块决定查谁、校验什么权限
+  // 由业务模块决定搜索来源、数据范围和权限
   onSearch: (
     keyword: string,
-  ) => Promise<ActionResult<UserOption[]>>;
+  ) => Promise<ActionResult<RemoteSelectOption[]>>;
 
-  // 表单初始值对应的用户，用于回显
-  initialUser?: UserOption | null;
+  // 表单初始值对应的选项，用于回显
+  initialOption?: RemoteSelectOption | null;
 
   placeholder?: string;
+  searchPlaceholder?: string;
   required?: boolean;
   description?: string;
   span?: 1 | 2;
 };
 
-export function UserSelectField<T extends FieldValues>({
+export function RemoteSelectField<T extends FieldValues>({
   name,
   label,
   onSearch,
-  initialUser,
-  placeholder = "请选择人员",
+  initialOption,
+  placeholder = "请选择",
+  searchPlaceholder = "输入姓名或手机号搜索",
   required,
   description,
   span,
-}: UserSelectFieldProps<T>) {
+}: RemoteSelectFieldProps<T>) {
   const id = useId();
   const mode = useFormMode();
   const { control } = useFormContext<T>();
 
   const [open, setOpen] = useState(false);
   const [keyword, setKeyword] = useState("");
-  const [users, setUsers] = useState<UserOption[]>([]);
-  const [selectedUser, setSelectedUser] =
-    useState<UserOption | null>(null);
+  const [options, setOptions] = useState<RemoteSelectOption[]>([]);
+  const [selectedOption, setSelectedOption] =
+    useState<RemoteSelectOption | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -98,10 +105,10 @@ export function UserSelectField<T extends FieldValues>({
             return;
           }
 
-          setUsers(result.data ?? []);
+          setOptions(result.data ?? []);
         } catch {
           if (!cancelled) {
-            setError("搜索人员失败，请稍后重试");
+            setError("搜索失败，请稍后重试");
           }
         } finally {
           if (!cancelled) {
@@ -119,7 +126,7 @@ export function UserSelectField<T extends FieldValues>({
   }, [open, keyword]);
 
   function resetResult() {
-    setUsers([]);
+    setOptions([]);
     setError("");
     setLoading(true);
   }
@@ -131,10 +138,10 @@ export function UserSelectField<T extends FieldValues>({
       render={({ field, fieldState }) => {
         const locked = mode === "read";
 
-        // 展示的用户必须与表单当前值一致
-        const displayUser =
-          [selectedUser, initialUser].find(
-            (user) => user?.id === field.value,
+        // 展示的选项必须与表单当前值一致
+        const displayOption =
+          [selectedOption, initialOption].find(
+            (option) => option?.id === field.value,
           ) ?? null;
 
         function handleOpenChange(nextOpen: boolean) {
@@ -148,9 +155,9 @@ export function UserSelectField<T extends FieldValues>({
           }
         }
 
-        function selectUser(user: UserOption) {
-          setSelectedUser(user);
-          field.onChange(user.id);
+        function selectOption(option: RemoteSelectOption) {
+          setSelectedOption(option);
+          field.onChange(option.id);
           handleOpenChange(false);
         }
 
@@ -179,13 +186,13 @@ export function UserSelectField<T extends FieldValues>({
                   "w-full justify-between font-normal",
                 )}
               >
-                {displayUser ? (
+                {displayOption ? (
                   <span className="truncate">
-                    {displayUser.name}
+                    {displayOption.name}
 
-                    {displayUser.phone && (
+                    {displayOption.phone && (
                       <span className="ml-2 text-muted-foreground">
-                        {displayUser.phone}
+                        {displayOption.phone}
                       </span>
                     )}
                   </span>
@@ -208,7 +215,7 @@ export function UserSelectField<T extends FieldValues>({
               >
                 <Command shouldFilter={false}>
                   <CommandInput
-                    placeholder="输入姓名或手机号搜索"
+                    placeholder={searchPlaceholder}
                     maxLength={50}
                     value={keyword}
                     onValueChange={(value) => {
@@ -218,7 +225,7 @@ export function UserSelectField<T extends FieldValues>({
                   />
 
                   <CommandList>
-                    {loading || error || users.length === 0 ? (
+                    {loading || error || options.length === 0 ? (
                       <p
                         className={cn(
                           "py-6 text-center text-sm text-muted-foreground",
@@ -227,29 +234,29 @@ export function UserSelectField<T extends FieldValues>({
                       >
                         {loading
                           ? "正在搜索..."
-                          : error || "没有找到匹配的人员"}
+                          : error || "没有匹配结果"}
                       </p>
                     ) : (
-                      users.map((user) => (
+                      options.map((option) => (
                         <CommandItem
-                          key={user.id}
-                          value={user.id}
-                          onSelect={() => selectUser(user)}
+                          key={option.id}
+                          value={option.id}
+                          onSelect={() => selectOption(option)}
                         >
                           <Check
                             className={cn(
                               "size-4",
-                              field.value !== user.id &&
+                              field.value !== option.id &&
                                 "opacity-0",
                             )}
                           />
 
                           <span className="truncate">
-                            {user.name}
+                            {option.name}
                           </span>
 
                           <span className="ml-auto text-muted-foreground">
-                            {user.phone || "未填写手机号"}
+                            {option.phone || "未填写手机号"}
                           </span>
                         </CommandItem>
                       ))

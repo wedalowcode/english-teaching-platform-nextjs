@@ -172,7 +172,14 @@ export function CustomerTable({
           {
             label: "申请试听",
             icon: CalendarPlus,
+
+            // 没有申请试听权限时隐藏
             hidden: !can("customer:apply_trial"),
+
+            // 只能为本人负责且未流失的客户申请试听
+            disabled: (row) =>
+              row.ownerId !== currentUser.id || row.stage === "lost",
+
             dialog: ({ row, ...props }) =>
               row && <TrialApplicationDialog {...props} customer={row} />,
           },
