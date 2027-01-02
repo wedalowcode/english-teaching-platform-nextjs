@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+import {
+  TRIAL_APPLICATION_PAGE_SIZES,
+  TRIAL_APPLICATION_SORT_FIELDS,
+  TRIAL_APPLICATION_STATUS_VALUES,
+} from "./constants";
+
+// 试听申请列表查询参数
+export const trialApplicationListParamsSchema = z.object({
+  // 当前页码
+  page: z.coerce.number().int().min(1).default(1),
+
+  // 每页数量
+  pageSize: z.coerce
+    .number()
+    .pipe(
+      z.union([
+        z.literal(TRIAL_APPLICATION_PAGE_SIZES[0]),
+        z.literal(TRIAL_APPLICATION_PAGE_SIZES[1]),
+        z.literal(TRIAL_APPLICATION_PAGE_SIZES[2]),
+      ]),
+    )
+    .default(10),
+
+  // 搜索关键词
+  q: z.string().trim().max(100).default(""),
+
+  // 申请状态
+  status: z.enum(TRIAL_APPLICATION_STATUS_VALUES).optional(),
+
+  // 排序字段
+  sort: z.enum(TRIAL_APPLICATION_SORT_FIELDS).default("createdAt"),
+
+  // 排序方向
+  order: z.enum(["asc", "desc"]).default("desc"),
+});
+
+// 推导列表查询参数类型
+export type TrialApplicationListParams = z.infer<
+  typeof trialApplicationListParamsSchema
+>;

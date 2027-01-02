@@ -8,6 +8,7 @@ import {
   GraduationCap,
   BookOpen,
   ScrollText,
+  CalendarPlus
 } from "lucide-react";
 import type { PermissionCode } from "@/features/permissions/constants";
 export type MenuItem = {
@@ -64,6 +65,12 @@ export const adminMenus: MenuGroup[] = [
         href: "/admin/customers",
         icon: UserRound,
         permission: "customer:read",
+      },
+      {
+        title: "试听申请",
+        href: "/admin/trial-applications",
+        icon: CalendarPlus,
+        permission: "trial_application:read",
       },
       {
         title: "学员管理",

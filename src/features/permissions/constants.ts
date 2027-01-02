@@ -113,6 +113,23 @@ export const PERMISSION_GROUPS = [
       },
     ],
   },
+  {
+    label: "试听申请管理",
+    permissions: [
+      {
+        code: "trial_application:read",
+        label: "查看试听申请",
+      },
+      {
+        code: "trial_application:read_all",
+        label: "查看全部试听申请",
+      },
+      {
+        code: "trial_application:review",
+        label: "审核试听申请",
+      },
+    ],
+  },
 ] as const;
 
 // 从权限清单推导权限编码类型
