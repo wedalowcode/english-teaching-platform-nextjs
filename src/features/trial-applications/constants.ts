@@ -1,6 +1,7 @@
 // 试听申请状态显示文案
 export const TRIAL_APPLICATION_STATUS_LABELS = {
   pending: "待处理",
+  processing: "办理中",
   scheduled: "已安排",
   rejected: "无法安排",
   cancelled: "已撤销",
@@ -13,6 +14,7 @@ export type TrialApplicationStatus =
 // 状态值列表
 export const TRIAL_APPLICATION_STATUS_VALUES = [
   "pending",
+  "processing",
   "scheduled",
   "rejected",
   "cancelled",
@@ -39,3 +41,4 @@ export function getTrialApplicationStatusLabel(status: string) {
     ] ?? status
   );
 }
+

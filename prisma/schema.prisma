@@ -42,7 +42,14 @@ model User {
   attachments       Attachment[]       @relation("AttachmentUploader")
   coach             Coach?
   trialApplications TrialApplication[] @relation("TrialApplicationCreator")
+  // 创建的学生档案
+  createdStudents Student[] @relation("StudentCreator")
 
+  // 办理的试听申请
+  handledTrialApplications TrialApplication[] @relation("TrialApplicationHandler")
+
+  // 创建的课程
+  createdLessons Lesson[] @relation("LessonCreator")
   @@unique([email])
   @@map("user")
 }
@@ -267,7 +274,8 @@ model Customer {
 
   // 一个客户可以提交多条试听申请
   trialApplications TrialApplication[]
-
+// 客户名下的学生
+  students Student[]
   @@index([ownerId, createdAt])
   @@index([ownerId, nextFollowAt])
   @@index([ownerId, stage])
@@ -387,7 +395,8 @@ model Coach {
 
   // 关联系统用户，删除用户前必须先处理教练档案
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
-
+  // 教练负责的课程
+  lessons Lesson[]
   @@index([name])
   @@index([status, createdAt])
   @@map("coaches")
@@ -427,9 +436,130 @@ model TrialApplication {
 
   // 申请提交人
   createdBy User @relation("TrialApplicationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+ // 关联学生档案
+  studentId BigInt? @map("student_id")
 
+  // 当前处理人
+  handledById String? @map("handled_by_id")
+
+  // 开始处理时间
+  handledAt DateTime? @map("handled_at") @db.Timestamptz(6)
+  
+  // 关联学生
+  student Student? @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  // 当前处理人
+  handledBy User? @relation("TrialApplicationHandler", fields: [handledById], references: [id], onDelete: Restrict)
+
+  // 关联试听课程历史
+  lessons Lesson[]
   @@index([status, createdAt])
   @@index([customerId, createdAt])
   @@index([createdById, createdAt])
+  @@index([studentId])
+  @@index([handledById, handledAt])
   @@map("trial_applications")
+}
+
+// 学生档案
+model Student {
+  // 学生编号
+  id BigInt @id @default(autoincrement())
+
+  // 所属客户
+  customerId BigInt @map("customer_id")
+
+  // 学生姓名
+  name String @db.VarChar(50)
+
+  // 学生年级
+  grade String @db.VarChar(50)
+
+  // 学生备注
+  remark String? @db.Text
+
+  // 档案创建人
+  createdById String @map("created_by_id")
+
+  // 创建时间
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // 更新时间
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // 所属客户
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  // 创建人
+  createdBy User @relation("StudentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  // 关联的试听申请
+  trialApplications TrialApplication[]
+
+  // 关联的课程
+  lessons Lesson[]
+
+  @@index([customerId, name])
+  @@index([createdById, createdAt])
+  @@map("students")
+}
+
+// 课程记录
+model Lesson {
+  // 课程编号
+  id BigInt @id @default(autoincrement())
+
+  // 上课学生
+  studentId BigInt @map("student_id")
+
+  // 授课教练
+  coachId BigInt @map("coach_id")
+
+  // 关联试听申请，正式课程可以为空
+  trialApplicationId BigInt? @map("trial_application_id")
+
+  // 课程类型：trial / regular
+  type String @default("regular") @db.VarChar(20)
+
+  // 课程开始时间
+  startsAt DateTime @map("starts_at") @db.Timestamptz(6)
+
+  // 课程结束时间
+  endsAt DateTime @map("ends_at") @db.Timestamptz(6)
+
+  // 腾讯会议链接
+  meetingUrl String? @map("meeting_url") @db.VarChar(1000)
+
+  // 课程状态：scheduled / completed / cancelled / absent
+  status String @default("scheduled") @db.VarChar(20)
+
+  // 课程备注
+  remark String? @db.Text
+
+  // 排课操作人
+  createdById String @map("created_by_id")
+
+  // 创建时间
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // 更新时间
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // 学生
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  // 教练
+  coach Coach @relation(fields: [coachId], references: [id], onDelete: Restrict)
+
+  // 试听申请
+  trialApplication TrialApplication? @relation(fields: [trialApplicationId], references: [id], onDelete: Restrict)
+
+  // 创建人
+  createdBy User @relation("LessonCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([studentId, startsAt])
+  @@index([coachId, startsAt])
+  @@index([trialApplicationId, createdAt])
+  @@index([status, startsAt])
+  @@map("lessons")
 }

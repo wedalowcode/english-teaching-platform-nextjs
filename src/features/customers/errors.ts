@@ -65,7 +65,7 @@ export class CustomerHasTrialApplicationsError extends Error {
 // 客户已经存在相同学生的待处理申请
 export class TrialApplicationPendingError extends Error {
   constructor() {
-    super("该学生已有待处理的试听申请，请勿重复提交");
+    super("该学生已有待处理或正在办理的试听申请");
     this.name = "TrialApplicationPendingError";
   }
 }

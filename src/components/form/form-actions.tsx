@@ -4,12 +4,14 @@ import { Button } from "@/components/ui/button";
 
 type FormActionsProps = {
   submitText: string;
+  cancelText: string;
   onCancel?: () => void;
   submitting: boolean;
 };
 
 export function FormActions({
   submitText,
+  cancelText,
   onCancel,
   submitting,
 }: FormActionsProps) {
@@ -22,7 +24,7 @@ export function FormActions({
           onClick={onCancel}
           disabled={submitting}
         >
-          取消
+          {cancelText}
         </Button>
       )}
 

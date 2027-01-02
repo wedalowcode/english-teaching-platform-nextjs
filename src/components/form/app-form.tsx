@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 
 import {
   FormProvider,
@@ -50,6 +45,8 @@ type AppFormProps<T extends FieldValues> = {
   submitText?: string;
 
   children: ReactNode;
+
+  cancelText?: string;
 };
 
 export function AppForm<T extends FieldValues>({
@@ -62,6 +59,7 @@ export function AppForm<T extends FieldValues>({
   onCancel,
   submitText = "保存",
   children,
+  cancelText = "取消",
 }: AppFormProps<T>) {
   // 初始化 React Hook Form
   const form = useForm<T>({
@@ -84,9 +82,7 @@ export function AppForm<T extends FieldValues>({
 
       // 服务端校验失败
       if (!result.success) {
-        const entries = Object.entries(
-          result.fieldErrors ?? {}
-        );
+        const entries = Object.entries(result.fieldErrors ?? {});
 
         // 将服务端字段错误回填到 RHF
         entries.forEach(([name, message]) => {
@@ -115,26 +111,17 @@ export function AppForm<T extends FieldValues>({
   return (
     <FormProvider {...form}>
       <FormModeContext.Provider value={mode}>
-        <form
-          onSubmit={handleSubmit}
-          noValidate
-          className="space-y-6"
-        >
+        <form onSubmit={handleSubmit} noValidate className="space-y-6">
           <div
             className={
-              columns === 2
-                ? "grid gap-4 sm:grid-cols-2"
-                : "grid gap-4"
+              columns === 2 ? "grid gap-4 sm:grid-cols-2" : "grid gap-4"
             }
           >
             {children}
           </div>
 
           {formError && (
-            <p
-              role="alert"
-              className="text-sm text-destructive"
-            >
+            <p role="alert" className="text-sm text-destructive">
               {formError}
             </p>
           )}
@@ -142,6 +129,7 @@ export function AppForm<T extends FieldValues>({
           {mode !== "read" && (
             <FormActions
               submitText={submitText}
+              cancelText={cancelText}
               onCancel={onCancel}
               submitting={form.formState.isSubmitting}
             />

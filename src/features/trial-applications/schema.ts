@@ -54,3 +54,92 @@ export const createTrialApplicationFromListSchema =
 export type CreateTrialApplicationFromListValues = z.infer<
   typeof createTrialApplicationFromListSchema
 >;
+
+// 创建学生档案
+export const createStudentForTrialSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "请输入学生姓名")
+    .max(50, "学生姓名不能超过50个字符"),
+
+  grade: z
+    .string()
+    .trim()
+    .min(1, "请输入学生年级")
+    .max(50, "学生年级不能超过50个字符"),
+
+  remark: z
+    .string()
+    .trim()
+    .max(5000, "备注不能超过5000个字符"),
+});
+
+export type CreateStudentForTrialValues = z.infer<
+  typeof createStudentForTrialSchema
+>;
+
+// 关联已有学生
+export const linkTrialStudentSchema = z.object({
+  studentId: z.string().regex(/^\d+$/, "请选择学生"),
+});
+
+export type LinkTrialStudentValues = z.infer<
+  typeof linkTrialStudentSchema
+>;
+
+// 安排试听课程
+export const scheduleTrialLessonSchema = z
+  .object({
+    coachId: z.string().regex(/^\d+$/, "请选择教练"),
+
+    startsAt: z
+      .string()
+      .regex(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/,
+        "请选择开始时间",
+      ),
+
+    endsAt: z
+      .string()
+      .regex(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/,
+        "请选择结束时间",
+      ),
+
+    meetingUrl: z
+      .url("请输入正确的腾讯会议链接")
+      .refine(
+        (value) => /^https?:\/\//i.test(value),
+        "会议链接必须以 http:// 或 https:// 开头",
+      ),
+
+    remark: z
+      .string()
+      .trim()
+      .max(5000, "课程备注不能超过5000个字符"),
+  })
+  .refine(
+    (values) => values.startsAt < values.endsAt,
+    {
+      path: ["endsAt"],
+      message: "结束时间必须晚于开始时间",
+    },
+  );
+
+export type ScheduleTrialLessonValues = z.infer<
+  typeof scheduleTrialLessonSchema
+>;
+
+// 无法安排试听
+export const rejectTrialApplicationSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(1, "请填写无法安排的原因")
+    .max(500, "原因不能超过500个字符"),
+});
+
+export type RejectTrialApplicationValues = z.infer<
+  typeof rejectTrialApplicationSchema
+>;

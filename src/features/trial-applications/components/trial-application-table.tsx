@@ -17,11 +17,14 @@ import type { TrialApplicationListRow } from "../types";
 
 import { createTrialApplicationColumns } from "./trial-application-columns";
 
-import { Plus } from "lucide-react";
+import { ClipboardList, Plus } from "lucide-react";
+
+import type { RowAction } from "@/components/data-table/actions-column";
 
 import { useCan } from "@/features/permissions/provider";
 
 import { CreateTrialApplicationDialog } from "./create-trial-application-dialog";
+import { TrialApplicationProcessDrawer } from "./trial-application-process-drawer";
 type TrialApplicationTableProps = {
   rows: TrialApplicationListRow[];
   total: number;
@@ -47,6 +50,38 @@ export function TrialApplicationTable({
     columns,
     getRowId: (row) => row.id,
   });
+
+  const rowActions: RowAction<TrialApplicationListRow>[] = [
+    {
+      label: (row) => {
+        if (row.status === "processing") {
+          return "继续处理";
+        }
+
+        if (row.status === "scheduled") {
+          return "查看安排";
+        }
+
+        return "处理";
+      },
+
+      icon: ClipboardList,
+
+      hidden: !can("trial_application:review"),
+
+      disabled: (row) =>
+        row.status === "rejected" || row.status === "cancelled",
+
+      dialog: ({ row, ...props }) =>
+        row && (
+          <TrialApplicationProcessDrawer
+            applicationId={row.id}
+            open={props.open}
+            onOpenChange={props.onOpenChange}
+          />
+        ),
+    },
+  ];
 
   return (
     <div className="space-y-4">
@@ -99,6 +134,7 @@ export function TrialApplicationTable({
             ),
           },
         ]}
+        rowActions={rowActions}
       />
       <DataTablePagination table={table} totalRecords={total} />
     </div>

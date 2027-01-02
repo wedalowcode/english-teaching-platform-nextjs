@@ -955,12 +955,14 @@ export async function createTrialApplication(
         throw new CustomerLostError();
       }
 
-      // 检查是否已经存在相同学生的待处理申请
+      // 检查是否已经存在相同学生的待处理或办理中申请
       const pending = await tx.trialApplication.findFirst({
         where: {
           customerId: customer.id,
           studentName: values.studentName,
-          status: "pending",
+          status: {
+            in: ["pending", "processing"],
+          },
         },
         select: {
           id: true,

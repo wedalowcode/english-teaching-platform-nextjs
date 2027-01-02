@@ -1,11 +1,14 @@
 "use client";
 
+import { useState } from "react";
+
 import type {
   ReactTable,
   RowData,
 } from "@tanstack/react-table";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 type DataTablePaginationProps<TData extends RowData> = {
   // TanStack Table v9 的第一个泛型参数是 features，
@@ -24,6 +27,32 @@ export function DataTablePagination<TData extends RowData>({
   const { pageIndex, pageSize } = table.state.pagination;
 
   const pageCount = Math.max(table.getPageCount(), 1);
+
+  // 页码输入框内容，切换页面时与当前页码保持同步
+  const [pageInput, setPageInput] = useState(String(pageIndex + 1));
+  const [syncedPageIndex, setSyncedPageIndex] = useState(pageIndex);
+
+  if (syncedPageIndex !== pageIndex) {
+    setSyncedPageIndex(pageIndex);
+    setPageInput(String(pageIndex + 1));
+  }
+
+  function jumpToPage() {
+    const target = Number(pageInput);
+
+    if (
+      !Number.isInteger(target) ||
+      target < 1 ||
+      target > pageCount
+    ) {
+      setPageInput(String(pageIndex + 1));
+      return;
+    }
+
+    if (target !== pageIndex + 1) {
+      table.setPageIndex(target - 1);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -56,10 +85,43 @@ export function DataTablePagination<TData extends RowData>({
           variant="outline"
           size="sm"
           disabled={!table.getCanPreviousPage()}
+          onClick={() => table.firstPage()}
+        >
+          首页
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!table.getCanPreviousPage()}
           onClick={() => table.previousPage()}
         >
           上一页
         </Button>
+
+        <div className="flex items-center gap-1 text-sm text-muted-foreground">
+          <span>第</span>
+
+          <Input
+            type="text"
+            inputMode="numeric"
+            aria-label="跳转页码"
+            className="h-8 w-12 px-2 text-center"
+            value={pageInput}
+            onChange={(event) => {
+              setPageInput(event.target.value.replace(/\D/g, ""));
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                jumpToPage();
+              }
+            }}
+            onBlur={jumpToPage}
+          />
+
+          <span>/ {pageCount} 页</span>
+        </div>
 
         <Button
           variant="outline"
@@ -68,6 +130,15 @@ export function DataTablePagination<TData extends RowData>({
           onClick={() => table.nextPage()}
         >
           下一页
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!table.getCanNextPage()}
+          onClick={() => table.lastPage()}
+        >
+          尾页
         </Button>
       </div>
     </div>

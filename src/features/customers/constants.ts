@@ -78,7 +78,7 @@ export const CUSTOMER_STAGE_TRANSITIONS: Record<
   CustomerStage,
   CustomerStage[]
 > = {
-  new: ["following", "lost"],
+  new: ["following", "trial_scheduled", "lost"],
   following: ["trial_scheduled", "enrolled", "lost"],
   trial_scheduled: ["trialed", "following", "lost"],
   trialed: ["enrolled", "following", "lost"],

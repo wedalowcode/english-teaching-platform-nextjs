@@ -11,7 +11,8 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
-import { cn } from "@/lib/utils";
+
+import { DescriptionList } from "./description-list";
 
 type DetailDrawerProps = {
   title: string;
@@ -39,19 +40,14 @@ export function DetailDrawer({
         </DrawerHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <dl
-            className={cn(
-              "grid gap-4 px-4 text-sm",
-              columns === 2 && "sm:grid-cols-2",
-            )}
-          >
-            {items.map(([label, value]) => (
-              <div key={label} className="min-w-0">
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="mt-1 break-words">{value}</dd>
-              </div>
-            ))}
-          </dl>
+          <DescriptionList
+            className="px-4"
+            columns={columns}
+            items={items.map(([label, value]) => ({
+              label,
+              value,
+            }))}
+          />
 
           {children}
         </div>

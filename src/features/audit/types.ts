@@ -21,7 +21,11 @@ export type AuditAction =
   | "attachment.delete"
   | "coach.create"
   | "coach.update"
-  | "customer.apply_trial";
+  | "customer.apply_trial"
+  | "trial_application.process"
+  | "trial_application.student.assign"
+  | "trial_application.lesson.schedule"
+  | "trial_application.reject";
 
 
 

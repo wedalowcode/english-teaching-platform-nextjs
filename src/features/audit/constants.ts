@@ -1,7 +1,4 @@
-import type {
-  AuditAction,
-  AuditOutcome,
-} from "./types";
+import type { AuditAction, AuditOutcome } from "./types";
 
 // 所有审计操作类型
 export const AUDIT_ACTION_VALUES = [
@@ -28,13 +25,14 @@ export const AUDIT_ACTION_VALUES = [
   "coach.create",
   "coach.update",
   "customer.apply_trial",
+  "trial_application.process",
+  "trial_application.student.assign",
+  "trial_application.lesson.schedule",
+  "trial_application.reject",
 ] as const satisfies readonly AuditAction[];
 
 // 操作类型显示名称
-export const AUDIT_ACTION_LABELS: Record<
-  AuditAction,
-  string
-> = {
+export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "user.create": "创建用户",
   "user.update": "修改用户",
   "user.reset_password": "重置密码",
@@ -58,13 +56,14 @@ export const AUDIT_ACTION_LABELS: Record<
   "coach.create": "创建教练",
   "coach.update": "修改教练",
   "customer.apply_trial": "提交试听申请",
+  "trial_application.process": "开始办理试听申请",
+  "trial_application.student.assign": "关联试听学生",
+  "trial_application.lesson.schedule": "安排试听课程",
+  "trial_application.reject": "无法安排试听",
 };
 
 // 操作结果显示名称
-export const AUDIT_OUTCOME_LABELS: Record<
-  AuditOutcome,
-  string
-> = {
+export const AUDIT_OUTCOME_LABELS: Record<AuditOutcome, string> = {
   success: "成功",
   denied: "拒绝",
   failed: "失败",
